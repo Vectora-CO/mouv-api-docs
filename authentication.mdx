@@ -15,13 +15,13 @@ Las llaves comienzan con el prefijo **`mvk_`** seguido de ~96 bits de entropía 
 
 ## Generar una llave
 
-1. Iniciá sesión en [consola.mouvlatam.com](https://consola.mouvlatam.com)
-2. Navegá a **API keys** en el menú lateral
+1. Inicia sesión en [consola.mouvlatam.com](https://consola.mouvlatam.com)
+2. Navega a **API keys** en el menú lateral
 3. Click **Generar nueva llave**
-4. Ingresá un **label** descriptivo (ej. `production-server`, `staging`, `reporting-readonly`)
-5. Elegí el **scope**: `READ` (solo lectura) o `WRITE` (lectura + operaciones financieras)
-   - `SWAP` (solo la [Conversión COP→USDT](/guides/swap-cop-usdt)) está disponible únicamente si Mouv habilitó el servicio para tu empresa; si no, la creación responde `403 SWAPS_NOT_ENABLED`.
-6. Opcional: define **`allowedIps`** (`string[]`), la lista de IPs desde las que se puede usar la llave. Si la defines, una petición desde otra IP recibe `403 IP_NOT_ALLOWED`. Es **recomendado para llaves `SWAP`**: usa las IPs de salida de tus servidores. Si no la defines, la llave funciona desde cualquier IP. Acepta IPs sueltas o rangos CIDR (hasta `/24` en IPv4 y `/48` en IPv6), máximo 20 entradas; una lista inválida responde `400 INVALID_ALLOWED_IPS`.
+4. Ingresa un **label** descriptivo (ej. `production-server`, `staging`, `reporting-readonly`)
+5. Elige el **scope**: `READ` (solo lectura) o `WRITE` (lectura + operaciones financieras)
+   - `SWAP` (la [Conversión COP→USDT](/guides/swap-cop-usdt) y el [Swap USDT→COP](/guides/swap-usdt-cop)) está disponible únicamente si Mouv habilitó alguno de esos servicios para tu empresa; si no, la creación responde `403 SWAPS_NOT_ENABLED`. Para el Swap USDT→COP, Mouv habilita el acceso por API por empresa.
+6. Opcional: define **`allowedIps`** (`string[]`), la lista de IPs desde las que se puede usar la llave. Si la defines, una petición desde otra IP recibe `403 IP_NOT_ALLOWED`. Es **recomendado para llaves `SWAP`** (también para el Swap USDT→COP, donde es opcional): usa las IPs de salida de tus servidores. Si no la defines, la llave funciona desde cualquier IP. Acepta IPs sueltas o rangos CIDR (hasta `/24` en IPv4 y `/48` en IPv6), máximo 20 entradas; una lista inválida responde `400 INVALID_ALLOWED_IPS`.
 7. Opcional, solo para llaves `SWAP`: marca **Gestionar billeteras** (`canManageSwapWallets: true` en la API del dashboard) para que la llave pueda registrar y eliminar billeteras por API. Reglas:
    - Requiere `allowedIps` (si faltan: `400 IP_ALLOWLIST_REQUIRED`).
    - Solo con scope `SWAP` (otro scope: `400 INVALID_SCOPE_COMBINATION`).
@@ -31,10 +31,10 @@ Las llaves comienzan con el prefijo **`mvk_`** seguido de ~96 bits de entropía 
    - Si un administrador marca **No la reconozco** sobre una billetera registrada por la llave, la llave se revoca.
 
    Ver [Conversión COP→USDT](/guides/swap-cop-usdt#registrar-billeteras-por-api-opcional).
-8. La llave plana se muestra **una sola vez**. Copiala y guardala en tu secret manager — Mouv solo almacena un hash bcrypt, no podemos recuperarla
+8. La llave plana se muestra **una sola vez**. Cópiala y guárdala en tu secret manager — Mouv solo almacena un hash bcrypt, no podemos recuperarla
 
 <Warning>
-**Si perdés una llave, generá una nueva**. Mouv NO puede mostrarte llaves existentes — solo el hash queda almacenado.
+**Si pierdes una llave, genera una nueva**. Mouv NO puede mostrarte llaves existentes — solo el hash queda almacenado.
 </Warning>
 
 ## Almacenamiento seguro
@@ -43,7 +43,7 @@ Las llaves comienzan con el prefijo **`mvk_`** seguido de ~96 bits de entropía 
   <Card title="✅ Recomendado">
     AWS Secrets Manager · HashiCorp Vault · GCP Secret Manager · environment variables en deploy pipelines
   </Card>
-  <Card title="❌ Evitá">
+  <Card title="❌ Evita">
     Repos públicos · Slack messages · `.env` committeado · Frontend bundles · Logs sin redacción
   </Card>
 </CardGroup>
@@ -52,12 +52,12 @@ Las llaves comienzan con el prefijo **`mvk_`** seguido de ~96 bits de entropía 
 
 Recomendamos rotar API keys cada **90 días** como mínimo:
 
-1. Generá una nueva llave con el mismo scope
-2. Actualizá tu sistema a la nueva llave
-3. Verificá que las requests funcionan
-4. Revocá la llave vieja desde el dashboard
+1. Genera una nueva llave con el mismo scope
+2. Actualiza tu sistema a la nueva llave
+3. Verifica que las requests funcionan
+4. Revoca la llave vieja desde el dashboard
 
-Mientras la llave vieja no esté revocada, ambas funcionan en paralelo — usá esto para zero-downtime rotation.
+Mientras la llave vieja no esté revocada, ambas funcionan en paralelo — usa esto para zero-downtime rotation.
 
 ## Revocación
 

@@ -1,0 +1,106 @@
+---
+title: POST /ramp/orders/{id}/accept
+description: Aceptar una cotización y cerrar el precio
+api: 'POST https://consola.mouvlatam.com/api/ramp/orders/{id}/accept'
+---
+
+Acepta una cotización vigente y **cierra el precio**. La orden pasa a `PROCESANDO` y, cuando los pesos llegan, se acreditan automáticamente a tu saldo.
+
+**Scope requerido**: `SWAP` · **Rate limit**: 20 aceptaciones por minuto por empresa · **Idempotente por `{id}`**.
+
+<Warning>
+**Aceptar es irreversible**: el precio queda cerrado y no se puede cancelar ni deshacer. Esta llamada puede tardar varios segundos: usa un timeout de cliente de **30 segundos o más**. Si hay timeout, **repite la misma llamada**: devuelve la misma orden (`replay: true`) y nunca cierra dos veces. Si dudas, consulta [`GET /ramp/orders/{id}`](/api-reference/swap-usdt-cop/get) antes de actuar.
+</Warning>
+
+Con API key no se solicita código 2FA: el `id` de la orden es la clave natural y por eso no hay `Idempotency-Key` en esta llamada.
+
+## Path params
+
+<ParamField path="id" type="string" required>
+  `order.id` devuelto por [`POST /ramp/quotes`](/api-reference/swap-usdt-cop/create-quote). Un `id` con formato inválido responde `404 ORDER_NOT_FOUND`.
+</ParamField>
+
+Esta llamada **no lleva body**.
+
+## Response 201 (cierre nuevo) · 200 (ya estaba aceptada)
+
+```json
+{
+  "order": {
+    "id": "e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38",
+    "status": "PENDIENTE_DE_ACREDITACION",
+    "fundingMode": "PREFUNDED",
+    "usdtAmount": "1000.00",
+    "usdtAmountMicro": "1000000000",
+    "copAmount": "3982257.37",
+    "copAmountCents": "398225737",
+    "feeAmountCents": "3009263",
+    "penaltyAmountCents": "0",
+    "rate": "3982.2574",
+    "quoteExpiresAt": "2026-12-18T15:00:25.000Z",
+    "settleDeadlineAt": null,
+    "acceptedAt": "2026-12-18T15:00:12.000Z",
+    "copCreditedAmountCents": "0",
+    "copCreditedAt": null,
+    "createdAt": "2026-12-18T15:00:00.000Z",
+    "updatedAt": "2026-12-18T15:00:13.000Z"
+  },
+  "replay": false
+}
+```
+
+El `status` de la respuesta depende de cuánto avanzó el cierre: normalmente `PENDIENTE_DE_ACREDITACION` (con `PREFUNDED`) o `ESPERANDO_SU_ENVIO` (con `CREDIT`); si el cierre aún no terminó verás `PROCESANDO`. Un `201` **no garantiza que el precio se haya cerrado**: la respuesta también puede traer `NO_EJECUTADA` (no se pudo ejecutar; tus USDT reservados vuelven a estar disponibles) o `EN_REVISION` (Mouv revisa la operación; contacta a soporte con el `id`). Revisa siempre `status`. Sigue la orden con [webhooks](/webhooks) o con [`GET /ramp/orders`](/api-reference/swap-usdt-cop/list). Descripción de los campos en [`POST /ramp/quotes`](/api-reference/swap-usdt-cop/create-quote).
+
+## Idempotencia
+
+| Situación | Respuesta |
+|---|---|
+| Primera aceptación vigente | `201` con `"replay": false` |
+| Repites la llamada sobre una orden ya aceptada | `200` con `"replay": true` y el estado **actual** de la orden |
+| La cotización venció sin aceptarse | `409 QUOTE_EXPIRED`, **siempre** (también si repites la llamada o si venció por el paso del tiempo) |
+| Dos aceptaciones a la vez | Se cierra una sola vez; la otra responde `200` con `replay` |
+
+## Errores
+
+| HTTP | `error` | Cuándo y qué hacer |
+|---|---|---|
+| 401 | `INVALID_API_KEY` | Llave inválida o revocada |
+| 403 | `INSUFFICIENT_SCOPE` | La llave no es scope `SWAP` |
+| 403 | `API_ACCESS_NOT_ENABLED` | Tu empresa no tiene el servicio por API |
+| 403 | `CREDIT_NOT_AVAILABLE` | La orden es `CREDIT` y Mouv deshabilitó el crédito por API de tu empresa entre la cotización y la aceptación. La orden sigue `COTIZADA`; cotiza de nuevo con `PREFUNDED` |
+| 403 | `COMPANY_NOT_ENABLED` | Tu empresa dejó de estar habilitada entre la cotización y la aceptación. Contacta a soporte |
+| 403 | `IP_NOT_ALLOWED` | La petición viene de una IP no permitida para la llave |
+| 404 | `ORDER_NOT_FOUND` | La orden no existe, es de otra empresa o no es una venta |
+| 409 | `QUOTE_EXPIRED` | La cotización venció. Cotiza de nuevo con una `Idempotency-Key` nueva |
+| 409 | `OUTSIDE_WINDOW` | El horario cerró entre la cotización y la aceptación |
+| 409 | `INSUFFICIENT_USDT` | Con `PREFUNDED`: tus USDT disponibles ya no alcanzan (por ejemplo, otra orden los reservó) |
+| 409 | `CREDIT_LINE_UNAVAILABLE`, `CREDIT_LINE_BLOCKED` | Con `CREDIT`: el cupo ya no alcanza o la línea está suspendida |
+| 409 | `LIMITS_NOT_CONFIGURED` | Tus límites quedaron sin configurar desde la cotización. Contacta a soporte |
+| 409 | `CAPACITY_UNAVAILABLE` | Sin cupo en este momento |
+| 409 | `CONFLICT`, `INVALID_STATE` | Hay otra operación en curso o la orden cambió de estado. Consulta la orden y reintenta |
+| 422 | `AMOUNT_BELOW_MINIMUM` / `AMOUNT_ABOVE_MAXIMUM` | Los límites de tu empresa cambiaron desde la cotización |
+| 429 | `RATE_LIMITED` | Más de 20 aceptaciones por minuto. Espera según `Retry-After` |
+| 503 | `QUOTE_UNAVAILABLE`, `RAMP_DISABLED` | No fue posible completar la operación en este momento. Reintenta con backoff |
+
+Los gates de monto, fondeo y habilitación se **revalidan al aceptar**: una cotización vigente puede rechazarse si entre tanto cambió tu saldo de USDT, tu cupo, tus límites, el acceso a crédito por API o el estado de tu empresa.
+
+<RequestExample>
+
+```bash curl
+curl -X POST "https://consola.mouvlatam.com/api/ramp/orders/e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38/accept" \
+  --max-time 30 \
+  -H "Authorization: Bearer mvk_..."
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 409 Cotización vencida
+{
+  "error": "QUOTE_EXPIRED",
+  "message": "La cotización venció. Solicite una nueva."
+}
+```
+
+</ResponseExample>

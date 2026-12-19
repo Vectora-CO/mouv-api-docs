@@ -19,7 +19,7 @@ Calcula comisión, IVA y total a debitar de tu wallet BREB para una transferenci
 </ParamField>
 
 <ParamField body="keyType" type="string" required>
-  `PHONE`, `EMAIL`, `ALPHANUM` o `NRIC`. Usá el `keyType` que retornó [`/transfers/resolve-key`](/api-reference/transfers/resolve-key).
+  `PHONE`, `EMAIL`, `ALPHANUM` o `NRIC`. Usa el `keyType` que retornó [`/transfers/resolve-key`](/api-reference/transfers/resolve-key).
 </ParamField>
 
 ## Response 200
@@ -93,7 +93,7 @@ console.log(`Total a debitar: ${quote.totalCost / 100} COP`);
 
 ## Tips
 
-- **Quote es idempotente**: hacé múltiples quotes sin riesgo de duplicar nada
-- **Quote NO bloquea fondos**: si pasan minutos entre quote y send, recalculá
+- **Quote es idempotente**: haz múltiples quotes sin riesgo de duplicar nada
+- **Quote NO bloquea fondos**: si pasan minutos entre quote y send, recalcula
 - **Comisión depende del rail + tipo de operación**: BREB outflow tiene su propia FeeConfig (`BREB_OUTFLOW`)
-- Bre-B individual cap: **$12M COP por transferencia**. Para montos mayores usá ACH.
+- Bre-B individual cap: **$12M COP por transferencia**. Para montos mayores usa ACH.

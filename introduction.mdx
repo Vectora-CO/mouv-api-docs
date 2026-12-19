@@ -14,7 +14,7 @@ curl https://consola.mouvlatam.com/api/wallets/balance \
 
 ## Conceptos públicos
 
-La API expone **rails de pago colombianos** (BREB, ACH, PSE) y la **conversión COP→USDT**. Los proveedores subyacentes nunca son parte del contrato público — Mouv abstrae múltiples BaaS para que tu integración no dependa de uno específico.
+La API expone **rails de pago colombianos** (BREB, ACH, PSE), la **conversión COP→USDT** y el **Swap USDT→COP**. Los proveedores subyacentes nunca son parte del contrato público — Mouv abstrae múltiples BaaS para que tu integración no dependa de uno específico.
 
 <CardGroup cols={2}>
   <Card title="BREB" icon="bolt">
@@ -24,10 +24,13 @@ La API expone **rails de pago colombianos** (BREB, ACH, PSE) y la **conversión 
     Transferencias a cuentas bancarias tradicionales (Ahorros / Corriente / Depósito electrónico). Cap individual **$2.000M COP**.
   </Card>
   <Card title="PSE" icon="circle-down">
-    Recaudo entrante — generás un link, el pagador completa el flujo PSE, el monto neto se acredita a tu wallet ACH.
+    Recaudo entrante — generas un link, el pagador completa el flujo PSE, el monto neto se acredita a tu wallet ACH.
   </Card>
   <Card title="COP→USDT" icon="arrow-right-arrow-left" href="/guides/swap-cop-usdt">
     Compra USDT con los pesos de tu cuenta y recíbelos en tu billetera (TRON o Polygon). Servicio habilitado por empresa.
+  </Card>
+  <Card title="Swap USDT→COP" icon="arrow-right-arrow-left" href="/guides/swap-usdt-cop">
+    Vende USDT y recibe pesos directamente en tu saldo. Cotiza, acepta y sigue la operación por webhooks. Servicio habilitado por empresa.
   </Card>
   <Card title="Multi-tenant" icon="lock">
     Cada API key está bound a UNA cuenta empresarial. Acceso scoped a tus propios datos. Revocación instantánea.
@@ -37,17 +40,17 @@ La API expone **rails de pago colombianos** (BREB, ACH, PSE) y la **conversión 
 ## Cómo está organizada esta documentación
 
 <Steps>
-  <Step title="Comenzá por autenticación">
-    [Generá una API key](/authentication) desde tu dashboard cliente.
+  <Step title="Comienza por autenticación">
+    [Genera una API key](/authentication) desde tu dashboard cliente.
   </Step>
   <Step title="Quickstart">
-    Hacé tu [primera request](/quickstart) en menos de 5 minutos.
+    Haz tu [primera request](/quickstart) en menos de 5 minutos.
   </Step>
   <Step title="API Reference">
-    Explorá cada endpoint en el menú lateral, organizado por rail.
+    Explora cada endpoint en el menú lateral, organizado por rail.
   </Step>
   <Step title="Maneja errores">
-    Consultá la [referencia de códigos de error](/errors) para integrar manejo robusto.
+    Consulta la [referencia de códigos de error](/errors) para integrar manejo robusto.
   </Step>
 </Steps>
 
@@ -55,7 +58,7 @@ La API expone **rails de pago colombianos** (BREB, ACH, PSE) y la **conversión 
 
 La API actual NO tiene prefijo de versión (`/api/...`). Cualquier breaking change se comunica vía email a `developers@vectora.com.co` con **30 días de aviso mínimo**. Cambios additivos (campos nuevos, endpoints nuevos) NO son breaking y se despliegan sin aviso previo.
 
-Consultá el [changelog](/changelog) (próximamente) para detalle por versión.
+Consulta el [changelog](/changelog) (próximamente) para detalle por versión.
 
 ## Soporte
 

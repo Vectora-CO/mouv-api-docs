@@ -1,0 +1,184 @@
+---
+title: POST /ramp/quotes
+description: Crear una cotización firme para vender USDT
+api: 'POST https://consola.mouvlatam.com/api/ramp/quotes'
+---
+
+Crea una cotización firme para vender USDT y recibir pesos. La orden nace en estado `COTIZADA`; **no mueve fondos hasta que la aceptas** con [`POST /ramp/orders/{id}/accept`](/api-reference/swap-usdt-cop/accept).
+
+**Scope requerido**: `SWAP` · **Rate limit**: 30 cotizaciones por minuto por empresa · **Idempotente por `Idempotency-Key`** (obligatoria).
+
+**Horario**: días hábiles de 8:00 a 13:00 hora de Colombia (`isOpenNow` en [`GET /ramp/summary`](/api-reference/swap-usdt-cop/summary)). Fuera de horario responde `409 OUTSIDE_WINDOW`.
+
+**Vigencia**: la cotización vence en `quoteExpiresAt` y es de vida corta. Úsalo siempre en lugar de asumir una duración. Cada cotización se acepta una sola vez.
+
+**Solo venta**: por API únicamente existe la venta de USDT.
+
+## Headers
+
+<ParamField header="Idempotency-Key" type="string" required>
+  De 8 a 64 caracteres: letras, números, `-` y `_` (por ejemplo `q-2026-12-18-000123`). Ausente o con formato inválido responde `400 IDEMPOTENCY_KEY_REQUIRED`. Genera una nueva por cada intención de venta y reutilízala **solo** para reintentar esa misma cotización.
+</ParamField>
+
+## Body
+
+<ParamField body="usdt" type="string" required>
+  Cantidad de USDT a vender, como **string** decimal con hasta **2 decimales** (`"1000.00"`). Debe estar entre `minUsdt` y `maxUsdt` de tu empresa.
+</ParamField>
+
+<ParamField body="fundingMode" type="string">
+  Con qué respaldas la venta:
+  - `PREFUNDED` (por defecto): vendes USDT ya depositados y aprobados.
+  - `CREDIT`: fijas el precio antes de enviar los USDT y tienes el plazo de tu línea de crédito (por ejemplo 45 minutos) para enviarlos; el envío tardío tiene penalidad. Solo si Mouv habilitó el crédito por API para tu empresa; si no, `403 CREDIT_NOT_AVAILABLE`.
+
+  Cualquier otro valor responde `422 VALIDATION_ERROR`.
+</ParamField>
+
+<ParamField body="side" type="string">
+  Opcional. Si lo envías, debe ser `"SELL"`. Cualquier otro valor responde `422 SIDE_NOT_SUPPORTED`.
+</ParamField>
+
+## Response 201 (cotización nueva) · 200 (reintento idempotente)
+
+```json
+{
+  "order": {
+    "id": "e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38",
+    "status": "COTIZADA",
+    "fundingMode": "PREFUNDED",
+    "usdtAmount": "1000.00",
+    "usdtAmountMicro": "1000000000",
+    "copAmount": "3982257.37",
+    "copAmountCents": "398225737",
+    "feeAmountCents": "3009263",
+    "penaltyAmountCents": "0",
+    "rate": "3982.2574",
+    "quoteExpiresAt": "2026-12-18T15:00:25.000Z",
+    "settleDeadlineAt": null,
+    "acceptedAt": null,
+    "copCreditedAmountCents": "0",
+    "copCreditedAt": null,
+    "createdAt": "2026-12-18T15:00:00.000Z",
+    "updatedAt": "2026-12-18T15:00:00.000Z"
+  },
+  "replay": false
+}
+```
+
+| Campo | Descripción |
+|---|---|
+| `order.id` | Identificador de la orden: es el `{id}` al aceptar |
+| `order.status` | Estado público. Aquí `COTIZADA`. Ver [estados](/guides/swap-usdt-cop#estados-de-una-orden) |
+| `order.fundingMode` | `PREFUNDED` o `CREDIT` |
+| `order.usdtAmount` / `usdtAmountMicro` | USDT de la orden (decimal con 2 decimales / entero en millonésimas: 1 USDT = `"1000000"`) |
+| `order.copAmount` / `copAmountCents` | Pesos que recibirás, **ya con la comisión descontada** (decimal / entero en centavos) |
+| `order.feeAmountCents` | Comisión que pagas, en centavos |
+| `order.penaltyAmountCents` | Penalidad por envío tardío con `CREDIT`, en centavos. `"0"` si no aplica |
+| `order.rate` | Pesos que recibes por 1 USDT, neto de comisión (informativo) |
+| `order.quoteExpiresAt` | Vencimiento de la cotización (ISO 8601, UTC) |
+| `order.settleDeadlineAt` | Solo `CREDIT`: plazo para enviar los USDT. `null` con `PREFUNDED`. Con `CREDIT` el plazo definitivo se fija al aceptar |
+| `order.acceptedAt` | `null` hasta que aceptas |
+| `order.copCreditedAmountCents` | Pesos acreditados a tu saldo hasta ahora, en centavos. `"0"` al cotizar |
+| `order.copCreditedAt` | Fecha de la última acreditación de pesos a tu saldo (puede haber varias). `null` hasta la primera |
+| `order.createdAt` / `updatedAt` | Fechas ISO 8601, UTC |
+| `replay` | `true` si es un reintento con la misma `Idempotency-Key` y se devuelve la misma orden |
+
+## Idempotencia
+
+| Situación | Respuesta |
+|---|---|
+| `Idempotency-Key` nueva | `201` con la orden nueva y `"replay": false` |
+| Misma `Idempotency-Key` con el mismo `usdt` y `fundingMode` | `200` con la **misma** orden y `"replay": true`, aunque ya esté `VENCIDA` y aunque estés fuera de horario |
+| Misma `Idempotency-Key` con otro `usdt` o `fundingMode` | `422 IDEMPOTENCY_KEY_REUSED` |
+| Dos peticiones iguales a la vez | Una sola cotización: una responde `201` y la otra `200` con `replay` |
+
+La búsqueda por `Idempotency-Key` ocurre antes de las validaciones de negocio (horario, límites, saldo de USDT, tope de cotizaciones vigentes), pero siguen aplicando el límite de peticiones, la validación del body y los permisos de la llave y la empresa: un reintento puede recibir `429 RATE_LIMITED` o `403 CREDIT_NOT_AVAILABLE` en lugar del replay.
+
+Para cotizar de nuevo una orden vencida usa una `Idempotency-Key` **nueva**.
+
+## Errores
+
+| HTTP | `error` | Cuándo y qué hacer |
+|---|---|---|
+| 400 | `IDEMPOTENCY_KEY_REQUIRED` | Falta `Idempotency-Key` o su formato es inválido |
+| 401 | `INVALID_API_KEY` | Llave inválida o revocada |
+| 403 | `INSUFFICIENT_SCOPE` | La llave no es scope `SWAP` |
+| 403 | `API_ACCESS_NOT_ENABLED` | Tu empresa no tiene el servicio por API |
+| 403 | `CREDIT_NOT_AVAILABLE` | Pediste `CREDIT` y tu empresa no tiene el crédito habilitado por API |
+| 403 | `COMPANY_NOT_ENABLED` | Tu empresa no está habilitada para esta operación. Contacta a soporte |
+| 403 | `IP_NOT_ALLOWED` | La petición viene de una IP no permitida para la llave |
+| 409 | `OUTSIDE_WINDOW` | Fuera del horario de operación |
+| 409 | `LIMITS_NOT_CONFIGURED` | Tu empresa aún no tiene límites configurados. Contacta a soporte |
+| 409 | `INSUFFICIENT_USDT` | Con `PREFUNDED`: el monto supera tus USDT aprobados y disponibles |
+| 409 | `CREDIT_LINE_UNAVAILABLE` | Con `CREDIT`: sin línea de crédito o monto mayor al cupo disponible |
+| 409 | `CREDIT_LINE_BLOCKED` | Con `CREDIT`: línea suspendida por una operación `INCUMPLIDA` |
+| 409 | `CAPACITY_UNAVAILABLE` | Sin cupo en este momento. Reintenta más tarde o con un monto menor |
+| 422 | `VALIDATION_ERROR` | `usdt` ausente, inválido o con más de 2 decimales; o `fundingMode` inválido |
+| 422 | `AMOUNT_BELOW_MINIMUM` / `AMOUNT_ABOVE_MAXIMUM` | Monto fuera de los límites de tu empresa (el `message` indica el valor) |
+| 422 | `SIDE_NOT_SUPPORTED` | `side` distinto de `SELL` |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | La key ya se usó con otro monto o modo |
+| 429 | `RATE_LIMITED` | Más de 30 cotizaciones por minuto. Espera según `Retry-After` |
+| 429 | `TOO_MANY_QUOTES` | Tienes 10 cotizaciones vigentes. Acepta una o espera a que venzan |
+| 503 | `QUOTE_UNAVAILABLE` | No fue posible cotizar en este momento. Reintenta con backoff |
+| 503 | `RAMP_DISABLED` | Servicio no disponible temporalmente |
+
+<RequestExample>
+
+```bash curl
+curl -X POST "https://consola.mouvlatam.com/api/ramp/quotes" \
+  -H "Authorization: Bearer mvk_..." \
+  -H "Idempotency-Key: q-2026-12-18-000123" \
+  -H "Content-Type: application/json" \
+  -d '{ "usdt": "1000.00", "fundingMode": "PREFUNDED" }'
+```
+
+```javascript Node.js
+const res = await fetch('https://consola.mouvlatam.com/api/ramp/quotes', {
+  method: 'POST',
+  headers: {
+    Authorization: `Bearer ${process.env.MOUV_API_KEY}`,
+    'Idempotency-Key': crypto.randomUUID(),
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ usdt: '1000.00', fundingMode: 'PREFUNDED' }),
+});
+const { order, replay } = await res.json();
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201 Created
+{
+  "order": {
+    "id": "e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38",
+    "status": "COTIZADA",
+    "fundingMode": "PREFUNDED",
+    "usdtAmount": "1000.00",
+    "usdtAmountMicro": "1000000000",
+    "copAmount": "3982257.37",
+    "copAmountCents": "398225737",
+    "feeAmountCents": "3009263",
+    "penaltyAmountCents": "0",
+    "rate": "3982.2574",
+    "quoteExpiresAt": "2026-12-18T15:00:25.000Z",
+    "settleDeadlineAt": null,
+    "acceptedAt": null,
+    "copCreditedAmountCents": "0",
+    "copCreditedAt": null,
+    "createdAt": "2026-12-18T15:00:00.000Z",
+    "updatedAt": "2026-12-18T15:00:00.000Z"
+  },
+  "replay": false
+}
+```
+
+```json 409 Fuera de horario
+{
+  "error": "OUTSIDE_WINDOW",
+  "message": "Las cotizaciones están disponibles de 08:00 a 13:00 (hora Colombia), en días hábiles."
+}
+```
+
+</ResponseExample>

@@ -32,7 +32,7 @@ Ejecuta un retiro. Un único endpoint maneja **ambos rails** (BREB + ACH) — el
 ## Body BREB
 
 <ParamField body="destination.brebKey.type" type="string" required>
-  `PHONE`, `EMAIL`, `ALPHANUM`, o `NRIC`. Usá el `keyType` que retornó `/transfers/resolve-key`.
+  `PHONE`, `EMAIL`, `ALPHANUM`, o `NRIC`. Usa el `keyType` que retornó `/transfers/resolve-key`.
 </ParamField>
 
 <ParamField body="destination.brebKey.value" type="string" required>
@@ -40,17 +40,17 @@ Ejecuta un retiro. Un único endpoint maneja **ambos rails** (BREB + ACH) — el
 </ParamField>
 
 <ParamField body="targetName" type="string" required>
-  Nombre completo del titular. **Sacalo de `/transfers/resolve-key` → `recipient.fullName`**.
+  Nombre completo del titular. **Sácalo de `/transfers/resolve-key` → `recipient.fullName`**.
 </ParamField>
 
 <ParamField body="targetDocument" type="string" required>
-  Número de documento del titular. **Sacalo de `/transfers/resolve-key` → `recipient.idValue`**. SARLAFT obligatorio.
+  Número de documento del titular. **Sácalo de `/transfers/resolve-key` → `recipient.idValue`**. SARLAFT obligatorio.
 </ParamField>
 
 ## Body ACH
 
 <ParamField body="destination.bankAccount.bankId" type="number" required>
-  ID del banco. Consultalo en [`GET /dictionaries/banks/ach`](/dictionaries).
+  ID del banco. Consúltalo en [`GET /dictionaries/banks/ach`](/dictionaries).
 </ParamField>
 
 <ParamField body="destination.bankAccount.accountTypeId" type="number" required>
@@ -236,11 +236,11 @@ curl -X POST https://consola.mouvlatam.com/api/transfers/send \
 | `FAILED` | Falló, fondos devueltos al wallet |
 | `EXPIRED` | TTL 24h agotado sin quorum (multi-sig) |
 
-Pollea el estado vía `GET /wallets/transactions/:id` o esperá webhooks salientes (próximamente).
+Pollea el estado vía `GET /wallets/transactions/:id`. Los [webhooks](/webhooks) existen hoy solo para el Swap USDT→COP; para los retiros todavía no hay eventos.
 
 ## Idempotencia
 
-El campo `reference` actúa como idempotency key dentro de 60s. Reenviá la misma request con el mismo reference para safely retry tras 5xx.
+El campo `reference` actúa como idempotency key dentro de 60s. Reenvía la misma request con el mismo reference para safely retry tras 5xx.
 
 ## Defensa SARLAFT
 

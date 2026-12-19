@@ -1,0 +1,100 @@
+---
+title: GET /ramp/summary
+description: Horario, límites, comisión, direcciones de depósito y saldo de USDT del Swap USDT→COP
+api: 'GET https://consola.mouvlatam.com/api/ramp/summary'
+---
+
+Devuelve todo lo que necesitas antes de cotizar: si el servicio está abierto, los límites de tu empresa, la comisión, tus direcciones de depósito, los USDT que puedes vender y tus últimos depósitos.
+
+**Scope requerido**: `SWAP` · Requiere que Mouv haya habilitado el Swap USDT→COP por API para tu empresa (`403 API_ACCESS_NOT_ENABLED`).
+
+## Response 200
+
+```json
+{
+  "sellEnabled": true,
+  "windowOpen": "08:00",
+  "windowClose": "13:00",
+  "isOpenNow": true,
+  "minUsdt": "100",
+  "maxUsdt": "50000",
+  "feePercentSell": "0.75",
+  "depositAddresses": [
+    { "network": "TRON", "address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8" }
+  ],
+  "availableUsdt": "5000",
+  "creditLine": {
+    "limitUsdt": "20000",
+    "availableUsdt": "20000",
+    "settleMinutes": 45,
+    "latePenaltyPercent": "0.1"
+  },
+  "deposits": [
+    {
+      "id": "7b1c0f52-9d3e-4a68-8e21-4c5f6a7b8c90",
+      "network": "TRON",
+      "txHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "usdt": "5000",
+      "availableUsdt": "5000",
+      "status": "DISPONIBLE",
+      "detectedAt": "2026-12-18T14:20:11.000Z"
+    }
+  ]
+}
+```
+
+| Campo | Descripción |
+|---|---|
+| `sellEnabled` | `false` si el servicio no está disponible para tu empresa: no podrás cotizar |
+| `windowOpen` / `windowClose` | Horario de operación en hora de Colombia (`HH:MM`). Aplica en días hábiles |
+| `isOpenNow` | `true` si **ahora** se puede cotizar y aceptar (horario y día hábil). Úsalo en lugar de calcularlo |
+| `minUsdt` / `maxUsdt` | Monto mínimo y máximo por operación, en USDT. Con acceso por API vienen siempre como texto, nunca `null`. Si `maxUsdt` es `"0"`, tus límites aún no están configurados y cotizar responde `409 LIMITS_NOT_CONFIGURED` |
+| `feePercentSell` | Comisión pactada con tu empresa, en **porcentaje** (`"0.75"` = 0,75 %) |
+| `depositAddresses` | Tus direcciones de depósito de USDT, una por red. Envía solo por la red indicada |
+| `availableUsdt` | USDT que puedes vender ahora con `PREFUNDED`: depósitos aprobados menos lo ya reservado por órdenes y lo que debes por cierres a crédito |
+| `creditLine` | Tu línea de crédito, o `null` si no está habilitada por API para tu empresa (ver abajo) |
+| `deposits` | Tus últimos 50 depósitos de USDT, del más reciente al más antiguo |
+
+### `creditLine`
+
+| Campo | Descripción |
+|---|---|
+| `limitUsdt` | Cupo total de la línea |
+| `availableUsdt` | Cupo que te queda disponible |
+| `settleMinutes` | Minutos que tienes para enviar los USDT desde que se cierra el precio (por ejemplo `45`) |
+| `latePenaltyPercent` | Penalidad en porcentaje si el envío llega tarde (`"0.1"` = 0,1 %) |
+
+`creditLine` solo viene con datos si Mouv habilitó el crédito por API para tu empresa y tienes una línea asignada. Si es `null`, o el crédito no está habilitado por API (cotizar con `fundingMode: "CREDIT"` responde `403 CREDIT_NOT_AVAILABLE`), o no tienes una línea asignada (`409 CREDIT_LINE_UNAVAILABLE`).
+
+### `deposits[]`
+
+| Campo | Descripción |
+|---|---|
+| `id` | Identificador del depósito |
+| `network` | Red por la que llegó |
+| `txHash` | Hash de la transacción en la red |
+| `usdt` | USDT recibidos |
+| `availableUsdt` | De ese depósito, USDT todavía sin reservar. `"0"` mientras no esté `DISPONIBLE` |
+| `status` | `CONFIRMANDO`, `EN_REVISION`, `DISPONIBLE` o `NO_ACEPTADO`. Ver [Depositar USDT](/guides/swap-usdt-cop#depositar-usdt) |
+| `detectedAt` | Cuándo detectó Mouv la transferencia (ISO 8601, UTC) |
+
+Los montos de USDT son strings decimales sin ceros finales (`"5000"`, no `"5000.00"`).
+
+## Errores
+
+| HTTP | `error` | Cuándo y qué hacer |
+|---|---|---|
+| 401 | `INVALID_API_KEY` | Llave inválida o revocada |
+| 403 | `INSUFFICIENT_SCOPE` | La llave no es scope `SWAP` |
+| 403 | `API_ACCESS_NOT_ENABLED` | Tu empresa no tiene el servicio por API. Solicita la habilitación |
+| 403 | `IP_NOT_ALLOWED` | La petición viene de una IP no permitida para la llave |
+| 503 | `RAMP_DISABLED` | Servicio no disponible temporalmente. Reintenta con backoff |
+
+<RequestExample>
+
+```bash curl
+curl "https://consola.mouvlatam.com/api/ramp/summary" \
+  -H "Authorization: Bearer mvk_..."
+```
+
+</RequestExample>

@@ -11,7 +11,7 @@ Cada API key se genera con uno de estos scopes:
 |---|---|---|
 | `READ` | Solo lectura | Sistemas de reporting, observabilidad, BI |
 | `WRITE` | Lectura + operaciones financieras | Servicios que disparan retiros/recaudos |
-| `SWAP` | Solo la [Conversión COP→USDT](/guides/swap-cop-usdt) (`/swaps/*`) | Servicios que compran USDT con tus pesos |
+| `SWAP` | Solo la [Conversión COP→USDT](/guides/swap-cop-usdt) (`/swaps/*`) y el [Swap USDT→COP](/guides/swap-usdt-cop) (`/ramp/*`) | Servicios que compran USDT con tus pesos o venden USDT a cambio de pesos |
 
 `WRITE` es un superset de `READ`: cualquier endpoint que acepta `READ` también acepta `WRITE`.
 
@@ -19,9 +19,10 @@ Cada API key se genera con uno de estos scopes:
 
 `SWAP` **no se hereda de `WRITE`** ni de `READ`, y tampoco los reemplaza:
 
-- Una llave `WRITE` o `READ` que llama a `/swaps/*` recibe `403 INSUFFICIENT_SCOPE`.
-- Una llave `SWAP` que llama a cualquier ruta fuera de `/swaps/*` recibe `403 SCOPE_ROUTE_FORBIDDEN`.
-- Solo puedes crear una llave `SWAP` si Mouv habilitó el servicio de conversión para tu empresa. Si no, la creación responde `403 SWAPS_NOT_ENABLED`.
+- Una llave `WRITE` o `READ` que llama a `/swaps/*` o `/ramp/*` recibe `403 INSUFFICIENT_SCOPE`.
+- Una llave `SWAP` que llama a cualquier ruta fuera de `/swaps/*` y `/ramp/*` recibe `403 SCOPE_ROUTE_FORBIDDEN`.
+- Solo puedes crear una llave `SWAP` si Mouv habilitó la Conversión COP→USDT o el Swap USDT→COP por API para tu empresa. Si no, la creación responde `403 SWAPS_NOT_ENABLED`.
+- Para usar `/ramp/*` con la llave, además, Mouv debe haber habilitado el Swap USDT→COP por API para tu empresa; si no, responde `403 API_ACCESS_NOT_ENABLED`, aunque la llave `SWAP` se haya emitido para la Conversión COP→USDT. Mouv también decide si tu empresa puede vender con línea de crédito por API (`403 CREDIT_NOT_AVAILABLE`, al cotizar y al aceptar).
 - Opcionalmente, una llave puede restringirse a una lista de IPs (`allowedIps`); es **recomendado** para llaves `SWAP`. Una petición desde otra IP recibe `403 IP_NOT_ALLOWED`. Ver [Autenticación](/authentication).
 
 ### Permiso adicional: "Gestionar billeteras"
@@ -69,6 +70,16 @@ Los endpoints `/swaps/*` solo aceptan el scope `SWAP`:
 | `GET /swaps/:id` | ❌ | ❌ | ✅ |
 | `GET /swaps/:id/receipt.pdf` | ❌ | ❌ | ✅ |
 
+Los endpoints `/ramp/*` del [Swap USDT→COP](/guides/swap-usdt-cop) también solo aceptan el scope `SWAP`, y exigen que Mouv haya habilitado el servicio por API para tu empresa:
+
+| Endpoint | READ | WRITE | SWAP |
+|---|:---:|:---:|:---:|
+| `GET /ramp/summary` | ❌ | ❌ | ✅ |
+| `POST /ramp/quotes` | ❌ | ❌ | ✅ |
+| `POST /ramp/orders/{id}/accept` | ❌ | ❌ | ✅ |
+| `GET /ramp/orders` | ❌ | ❌ | ✅ |
+| `GET /ramp/orders/{id}` | ❌ | ❌ | ✅ |
+
 ## Respuestas de scope insuficiente
 
 Si una llave `READ` intenta una operación `WRITE`:
@@ -87,7 +98,7 @@ Content-Type: application/json
 
 ## Multi-tenant scope (automático)
 
-Tu API key está bound a UNA cuenta empresarial. **Todos los endpoints filtran por tu `companyId` automáticamente** — no podés ver ni operar datos de otras cuentas.
+Tu API key está bound a UNA cuenta empresarial. **Todos los endpoints filtran por tu `companyId` automáticamente** — no puedes ver ni operar datos de otras cuentas.
 
 Endpoints administrativos globales (`/admin/*`) usan un middleware de autenticación diferente y **rechazan API keys cliente**. Esto es defense-in-depth contra privilege escalation.
 
@@ -112,15 +123,15 @@ API keys NO pueden firmar approvals (defense-in-depth — un actor humano siempr
 
 <CardGroup cols={2}>
   <Card title="Mínimo privilegio">
-    Generá llaves READ separadas para reporting/observabilidad. Solo usá WRITE en servicios que estrictamente disparan movimientos.
+    Genera llaves READ separadas para reporting/observabilidad. Solo usa WRITE en servicios que estrictamente disparan movimientos.
   </Card>
   <Card title="Múltiples llaves por entorno">
     `production-server` · `staging` · `local-dev` · `reporting-bi`. Cada una con su label y su scope mínimo necesario.
   </Card>
-  <Card title="Rotá cada 90 días">
-    Cero downtime: generá nueva → switch → revocá vieja.
+  <Card title="Rota cada 90 días">
+    Cero downtime: genera nueva → switch → revoca vieja.
   </Card>
   <Card title="Audit por llave">
-    El campo `apiKeyId` queda persistido en cada Transaction — podés filtrar el historial por llave para forensics.
+    El campo `apiKeyId` queda persistido en cada Transaction — puedes filtrar el historial por llave para forensics.
   </Card>
 </CardGroup>

@@ -129,7 +129,7 @@ async function mouvRequestWithRetry(url, options, maxRetries = 3) {
 
 ## Idempotencia
 
-Para operaciones financieras, el campo `reference` del request body actúa como **idempotency key** opcional. Si reenviás la misma request con el mismo `reference` dentro de los próximos 60s, recibís la transacción original en lugar de duplicar.
+Para operaciones financieras, el campo `reference` del request body actúa como **idempotency key** opcional. Si reenvías la misma request con el mismo `reference` dentro de los próximos 60s, recibes la transacción original en lugar de duplicar.
 
 ```bash
 curl -X POST https://consola.mouvlatam.com/api/transfers/send \
@@ -145,13 +145,13 @@ Si la primera request 5xx-falló y reintentas con el mismo `reference`, Mouv res
 
 | HTTP | Código | Significado |
 |---|---|---|
-| 403 | `AGGREGATOR_NOT_ENABLED` | El modo agregador no está habilitado para tu empresa — escribinos para activarlo |
+| 403 | `AGGREGATOR_NOT_ENABLED` | El modo agregador no está habilitado para tu empresa — escríbenos para activarlo |
 | 400 | `NAME_NOT_DERIVABLE` | El nombre del cliente no alcanza para derivar una llave (mínimo 3 caracteres alfanuméricos) |
-| 409 | `KEY_TAKEN` | La llave colisiona en la red nacional tras 3 variantes automáticas — el body trae `attempted[]`; probá con otro nombre |
-| 409 | `ACCOUNT_NOT_READY` | Tu cuenta de recaudo Bre-B aún no está lista — contactá a soporte |
+| 409 | `KEY_TAKEN` | La llave colisiona en la red nacional tras 3 variantes automáticas — el body trae `attempted[]`; prueba con otro nombre |
+| 409 | `ACCOUNT_NOT_READY` | Tu cuenta de recaudo Bre-B aún no está lista — contacta a soporte |
 | 409 | `KEY_TYPE_NOT_AVAILABLE` | Ese tipo de llave no está disponible por ahora |
 | 404 | `KEY_NOT_FOUND` | La llave no existe o no pertenece a tu empresa |
-| 429 | `RATE_LIMIT_EXCEEDED` | Límite de creación de llaves por minuto — esperá y reintentá (el mismo `externalId` es idempotente) |
+| 429 | `RATE_LIMIT_EXCEEDED` | Límite de creación de llaves por minuto — espera y reintenta (el mismo `externalId` es idempotente) |
 
 ## Conversión COP→USDT
 
@@ -223,4 +223,41 @@ Trata cualquier código no listado según su status HTTP (`4xx`: corrige o conta
 
 <Warning>
 **Reintentos de `POST /swaps`**: ante un timeout o un `5xx`, reintenta con la **misma** `Idempotency-Key`. Nunca generes una key nueva para el mismo intento.
+</Warning>
+
+## Swap USDT→COP
+
+Los errores de `/ramp` tienen un shape plano `{ "error", "message" }`. Usa `error` para la lógica (es estable); `message` es para mostrar. Guía: [Swap USDT→COP](/guides/swap-usdt-cop).
+
+| HTTP | Código | Significado y acción |
+|---|---|---|
+| 400 | `IDEMPOTENCY_KEY_REQUIRED` | Falta `Idempotency-Key` al cotizar o su formato es inválido (8 a 64 caracteres: letras, números, `-` y `_`) |
+| 401 | `INVALID_API_KEY` | Llave inválida o revocada |
+| 403 | `INSUFFICIENT_SCOPE` | La llave no es scope `SWAP` |
+| 403 | `API_ACCESS_NOT_ENABLED` | Tu empresa no tiene el Swap USDT→COP habilitado por API. Solicita la habilitación |
+| 403 | `CREDIT_NOT_AVAILABLE` | Tu empresa no tiene habilitada la venta con línea de crédito por API. Aplica al cotizar y también al aceptar (si Mouv lo deshabilitó entre ambos pasos, la orden sigue `COTIZADA`). Usa `fundingMode: "PREFUNDED"` |
+| 403 | `COMPANY_NOT_ENABLED` | Tu empresa no está habilitada para esta operación (también al aceptar). Contacta a soporte |
+| 403 | `IP_NOT_ALLOWED` | La llave tiene `allowedIps` y la petición viene de otra IP |
+| 403 | `SWAPS_NOT_ENABLED` | Al crear una llave `SWAP`: tu empresa no tiene habilitado ningún servicio de swap por API |
+| 404 | `ORDER_NOT_FOUND` | La orden no existe, es de otra empresa o no es una venta |
+| 409 | `OUTSIDE_WINDOW` | Fuera del horario (días hábiles, 8:00 a 13:00 hora de Colombia). Consulta `isOpenNow` |
+| 409 | `LIMITS_NOT_CONFIGURED` | Tu empresa aún no tiene límites configurados (`maxUsdt` en `"0"` en el resumen). Puede ocurrir también al aceptar. Contacta a soporte |
+| 409 | `INSUFFICIENT_USDT` | El monto supera tus USDT recibidos, aprobados y disponibles |
+| 409 | `CREDIT_LINE_UNAVAILABLE` | Sin línea de crédito asignada, o el monto supera el cupo disponible (`creditLine` en `null` en el resumen puede significar esto) |
+| 409 | `CREDIT_LINE_BLOCKED` | Línea de crédito suspendida por una operación `INCUMPLIDA` pendiente de regularizar |
+| 409 | `CAPACITY_UNAVAILABLE` | Sin cupo para esta operación en este momento. Reintenta más tarde o con un monto menor |
+| 409 | `QUOTE_EXPIRED` | La cotización venció sin aceptarse. Cotiza de nuevo con una `Idempotency-Key` nueva |
+| 409 | `CONFLICT`, `INVALID_STATE` | Hay otra operación en curso o la orden cambió de estado. Consulta la orden y reintenta |
+| 422 | `VALIDATION_ERROR` | Body o parámetros inválidos (`usdt` con más de 2 decimales, `fundingMode`, `updatedSince`, `status` o `limit` inválidos) |
+| 422 | `SIDE_NOT_SUPPORTED` | Por API solo existe la venta: omite `side` o envía `"SELL"` |
+| 422 | `AMOUNT_BELOW_MINIMUM`, `AMOUNT_ABOVE_MAXIMUM` | Monto fuera de los límites de tu empresa |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | La `Idempotency-Key` ya se usó con otro monto o modo de fondeo |
+| 429 | `RATE_LIMITED` | Más de 30 cotizaciones o 20 aceptaciones por minuto por empresa. Espera según `Retry-After` |
+| 429 | `TOO_MANY_QUOTES` | Tienes 10 cotizaciones vigentes. Acepta una o espera a que venzan |
+| 500 | `INTERNAL_ERROR` | Error inesperado. Reintenta; si persiste, contacta a soporte |
+| 503 | `QUOTE_UNAVAILABLE` | No fue posible cotizar o completar la operación en este momento. Reintenta con backoff |
+| 503 | `RAMP_DISABLED` | Servicio no disponible temporalmente. Reintenta con backoff |
+
+<Warning>
+**Reintentos al aceptar**: ante un timeout o un `5xx` en `POST /ramp/orders/{id}/accept`, repite la misma llamada: el `id` de la orden es la clave natural y nunca se cierra dos veces. En `POST /ramp/quotes`, reintenta con la **misma** `Idempotency-Key`.
 </Warning>

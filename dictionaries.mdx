@@ -3,7 +3,7 @@ title: Diccionarios
 description: Bancos, tipos de cuenta, tipos de documento — IDs estables
 ---
 
-Mouv expone diccionarios estables para los IDs que necesitás al crear retiros ACH. Estos endpoints NO requieren autenticación (son data pública).
+Mouv expone diccionarios estables para los IDs que necesitas al crear retiros ACH. Estos endpoints NO requieren autenticación (son data pública).
 
 ## Bancos ACH
 
@@ -27,7 +27,7 @@ Response 200:
 ]
 ```
 
-Los IDs son estables — Mouv añade IDs nuevos cuando se onboardean bancos nuevos (additive, nunca renumera). Cacheá la lista en tu sistema con TTL 24h y refrescala periódicamente.
+Los IDs son estables — Mouv añade IDs nuevos cuando se onboardean bancos nuevos (additive, nunca renumera). Cachea la lista en tu sistema con TTL 24h y refréscala periódicamente.
 
 ## Tipos de cuenta (`accountTypeId`)
 
@@ -60,6 +60,51 @@ Estos IDs siguen los tipos de documento de la red ACH colombiana. Mouv NO acepta
 | `PAID` | Pagador completó PSE, monto neto en wallet |
 | `FAILED` | Pagador intentó pero falló |
 | `EXPIRED` | 24h sin pagar |
+
+## Swap USDT→COP: estados de la orden
+
+Campo `status` de las órdenes de [`/ramp`](/guides/swap-usdt-cop). Los valores son en **mayúsculas y estables**.
+
+| Status | Significado | ¿Final? |
+|---|---|---|
+| `COTIZADA` | Cotización vigente, todavía no aceptada | No |
+| `PROCESANDO` | Aceptada; se está cerrando el precio | No |
+| `ESPERANDO_SU_ENVIO` | Solo con `CREDIT`: falta que envíes los USDT antes de `settleDeadlineAt` | No |
+| `PENDIENTE_DE_ACREDITACION` | Precio cerrado y USDT recibidos; los pesos van en camino a tu saldo | No |
+| `EN_PROCESO` | Reservado: en una venta por API no se produce hoy. Si lo recibes, no requiere acción | No |
+| `COMPLETADA` | Los pesos ya están en tu saldo (acreditación completa) | Sí |
+| `VENCIDA` | La cotización venció sin aceptarse | Sí |
+| `NO_EJECUTADA` | No se pudo ejecutar; tus USDT reservados vuelven a estar disponibles | Sí |
+| `INCUMPLIDA` | Solo con `CREDIT`: Mouv la marcó así tras vencer el plazo sin recibir los USDT. Regularizarla solo desbloquea la línea de crédito: el estado no cambia y no se envía evento | Sí |
+| `EN_REVISION` | Mouv está revisando la operación; contacta a soporte con el `id` | No |
+
+## Swap USDT→COP: estados del depósito de USDT
+
+Campo `status` de cada elemento de `deposits` en `GET /ramp/summary`.
+
+| Status | Significado |
+|---|---|
+| `CONFIRMANDO` | Transferencia detectada; esperando confirmaciones de la red |
+| `EN_REVISION` | Confirmada en la red; en revisión de cumplimiento |
+| `DISPONIBLE` | Aprobado; los USDT sin reservar se pueden vender |
+| `NO_ACEPTADO` | No fue aceptado; no cuenta para vender |
+
+## Swap USDT→COP: modos de fondeo (`fundingMode`)
+
+| Valor | Significado |
+|---|---|
+| `PREFUNDED` | Vendes USDT ya depositados y aprobados |
+| `CREDIT` | Fijas el precio antes de enviar los USDT; plazo para enviarlos y penalidad si llegan tarde. Solo si Mouv lo habilita |
+
+## Webhooks: tipos de evento
+
+| `type` | Significado |
+|---|---|
+| `swap_usdt_cop.order.updated` | Cambió el estado de una orden de venta |
+| `swap_usdt_cop.deposit.updated` | Cambió el estado de un depósito de USDT |
+| `webhook.test` | Evento de prueba |
+
+Ver [Webhooks](/webhooks).
 
 ## Status de transacción (outflow)
 

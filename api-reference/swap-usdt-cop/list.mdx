@@ -1,0 +1,97 @@
+---
+title: GET /ramp/orders
+description: Listar tus órdenes de venta, o las que cambiaron desde una fecha
+api: 'GET https://consola.mouvlatam.com/api/ramp/orders'
+---
+
+Lista las **ventas aceptadas** de tu empresa. Sirve tanto para consultar el historial como para hacer polling eficiente con `updatedSince`, o para reconciliar tus webhooks.
+
+**Scope requerido**: `SWAP`. Las cotizaciones que nunca se aceptaron no aparecen en el listado; si tienes su `id`, consúltalas con [`GET /ramp/orders/{id}`](/api-reference/swap-usdt-cop/get).
+
+## Query params
+
+<ParamField query="updatedSince" type="string">
+  Fecha ISO 8601 con zona horaria (`Z` u offset, por ejemplo `2026-12-18T15:00:00Z` o `2026-12-18T10:00:00-05:00`). Devuelve las órdenes cuyo `updatedAt` es **mayor o igual** a esa fecha. Un valor inválido responde `422 VALIDATION_ERROR`.
+</ParamField>
+
+<ParamField query="status" type="string">
+  Filtra por estado público: `PROCESANDO`, `ESPERANDO_SU_ENVIO`, `PENDIENTE_DE_ACREDITACION`, `EN_PROCESO`, `COMPLETADA`, `NO_EJECUTADA`, `INCUMPLIDA`, `EN_REVISION`, `COTIZADA` o `VENCIDA`. `COTIZADA` y `VENCIDA` son válidos pero **siempre devuelven una lista vacía**, porque el listado solo incluye ventas aceptadas. `EN_PROCESO` está reservado y hoy no se produce en ventas por API. Otro valor responde `422 VALIDATION_ERROR`.
+</ParamField>
+
+<ParamField query="limit" type="integer">
+  Resultados a devolver, de 1 a 100. Por defecto 100. Fuera de rango responde `422 VALIDATION_ERROR`.
+</ParamField>
+
+## Orden de los resultados
+
+| Consulta | Orden |
+|---|---|
+| Sin `updatedSince` | Más recientes primero (`createdAt` descendente) |
+| Con `updatedSince` | Más antiguas primero (`updatedAt` ascendente), para recorrer los cambios en orden |
+
+No hay paginación por página: usa `updatedSince` para avanzar.
+
+### Patrón de polling
+
+1. Guarda el `updatedAt` más alto que hayas procesado (al inicio, la fecha desde la que quieres sincronizar).
+2. Consulta con `?updatedSince=<ese valor menos 5 minutos>&limit=100` (margen de solapamiento).
+3. **Deduplica** por `id` + `updatedAt`/`status` y procesa cada orden de forma **idempotente**: por el margen y porque `updatedSince` es inclusivo, volverán a llegar órdenes ya procesadas.
+4. Si recibiste 100 órdenes, repite desde el nuevo `updatedAt` más alto; si recibiste menos, ya estás al día.
+
+<Warning>
+`updatedAt` lo fija Mouv cuando ejecuta la actualización, no cuando la transacción se confirma. Un cambio puede hacerse visible con un `updatedAt` anterior al último que ya consultaste; sin el margen de solapamiento no volvería a aparecer. Para seguir las órdenes usa los [webhooks](/webhooks) como vía principal y deja este listado para reconciliar.
+</Warning>
+
+## Response 200
+
+```json
+{
+  "orders": [
+    {
+      "id": "e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38",
+      "status": "COMPLETADA",
+      "fundingMode": "PREFUNDED",
+      "usdtAmount": "1000.00",
+      "usdtAmountMicro": "1000000000",
+      "copAmount": "3982257.37",
+      "copAmountCents": "398225737",
+      "feeAmountCents": "3009263",
+      "penaltyAmountCents": "0",
+      "rate": "3982.2574",
+      "quoteExpiresAt": "2026-12-18T15:00:25.000Z",
+      "settleDeadlineAt": null,
+      "acceptedAt": "2026-12-18T15:00:12.000Z",
+      "copCreditedAmountCents": "398225737",
+      "copCreditedAt": "2026-12-18T15:42:30.000Z",
+      "createdAt": "2026-12-18T15:00:00.000Z",
+      "updatedAt": "2026-12-18T15:42:30.000Z"
+    }
+  ]
+}
+```
+
+Cada elemento de `orders` es el mismo objeto de orden que devuelve [`GET /ramp/orders/{id}`](/api-reference/swap-usdt-cop/get).
+
+## Errores
+
+| HTTP | `error` | Cuándo y qué hacer |
+|---|---|---|
+| 401 | `INVALID_API_KEY` | Llave inválida o revocada |
+| 403 | `INSUFFICIENT_SCOPE` | La llave no es scope `SWAP` |
+| 403 | `API_ACCESS_NOT_ENABLED` | Tu empresa no tiene el servicio por API |
+| 403 | `IP_NOT_ALLOWED` | La petición viene de una IP no permitida para la llave |
+| 422 | `VALIDATION_ERROR` | `updatedSince`, `status` o `limit` inválidos. El `message` indica cuál |
+
+<RequestExample>
+
+```bash curl
+# Todo lo que cambió desde la última sincronización
+curl "https://consola.mouvlatam.com/api/ramp/orders?updatedSince=2026-12-18T15:00:00Z&limit=100" \
+  -H "Authorization: Bearer mvk_..."
+
+# Solo las completadas
+curl "https://consola.mouvlatam.com/api/ramp/orders?status=COMPLETADA&limit=20" \
+  -H "Authorization: Bearer mvk_..."
+```
+
+</RequestExample>

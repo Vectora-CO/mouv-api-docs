@@ -13,6 +13,8 @@ Mouv aplica límites de requests por IP de origen y, en algunos endpoints, por e
 | Quote (preview fee) | **30 req/min** | `POST /transfers/quote`, `POST /transfers/quote/ach` |
 | Resolve key | **30 req/min** | `POST /transfers/resolve-key` |
 | Cotizaciones de conversión | **30 req/min por empresa** | `POST /swaps/quotes` |
+| Cotizaciones Swap USDT→COP | **30 req/min por empresa** | `POST /ramp/quotes` |
+| Aceptaciones Swap USDT→COP | **20 req/min por empresa** | `POST /ramp/orders/{id}/accept` |
 | Operaciones financieras | **10 req/min** | `POST /transfers/send`, `POST /deposits/pse`, `POST /deposits/:id/share-email` |
 | Authentication (no API) | **5 req/min** | `POST /auth/*` (no aplica a API keys) |
 
@@ -45,6 +47,21 @@ A diferencia de los demás, este límite se cuenta **por empresa** (no por IP): 
 
 Espera según el header `Retry-After` antes de volver a cotizar. Una cotización tiene vencimiento corto (`expiresAt`), así que cotiza solo cuando vayas a aceptar.
 
+### Swap USDT→COP (`POST /ramp/quotes` y `POST /ramp/orders/{id}/accept`)
+
+Los dos límites se cuentan **por empresa**, con cubetas **separadas** entre sí y también separadas de `/swaps`: 30 cotizaciones por minuto y 20 aceptaciones por minuto. Al excederlos responde `429`:
+
+```json
+{
+  "error": "RATE_LIMITED",
+  "message": "Demasiadas cotizaciones. Intente de nuevo en un minuto."
+}
+```
+
+El límite de 30 cotizaciones por minuto también cuenta las cotizaciones que hagan los usuarios de tu empresa desde el dashboard de Mouv: si un operador cotiza en el dashboard, consume el cupo de tu integración. El límite de 20 aceptaciones aplica solo a la API.
+
+Espera según `Retry-After`. Además, no puedes tener más de 10 cotizaciones vigentes a la vez (`429 TOO_MANY_QUOTES`). Las consultas (`GET /ramp/summary`, `GET /ramp/orders`) no tienen este límite específico. Guía: [Swap USDT→COP](/guides/swap-usdt-cop).
+
 ## Estrategia recomendada
 
 ```javascript
@@ -64,19 +81,19 @@ async function mouvFetch(url, options) {
 
 <CardGroup cols={2}>
   <Card title="Cachear saldo">
-    `GET /wallets/balance` retorna header `Cache-Control: private, max-age=10`. Cacheá 10s en tu cliente — reduce ~50% del tráfico.
+    `GET /wallets/balance` retorna header `Cache-Control: private, max-age=10`. Cachea 10s en tu cliente — reduce ~50% del tráfico.
   </Card>
   <Card title="Batch consultas">
-    En lugar de N llamadas a `/transactions/:id`, usá `/transactions` con paginación. Una sola request retorna hasta 100 movimientos.
+    En lugar de N llamadas a `/transactions/:id`, usa `/transactions` con paginación. Una sola request retorna hasta 100 movimientos.
   </Card>
-  <Card title="Webhooks (próximo)">
-    Cuando habilitemos webhooks salientes, podrás recibir notificaciones de `transfer.completed` en lugar de pollear estados.
+  <Card title="Webhooks (hoy solo Swap USDT→COP)">
+    Para el Swap USDT→COP recibes los cambios de estado por [webhook](/webhooks) en lugar de pollear. Para retiros y recaudos todavía no hay webhooks.
   </Card>
   <Card title="Backoff exponencial">
-    Si recibís 429 dos veces seguidas, hacé backoff `2^n * 1000ms` (1s, 2s, 4s, 8s). Industry pattern Stripe/Plaid.
+    Si recibes 429 dos veces seguidas, haz backoff `2^n * 1000ms` (1s, 2s, 4s, 8s). Industry pattern Stripe/Plaid.
   </Card>
 </CardGroup>
 
 ## Límites elevados (enterprise)
 
-Si tu volumen requiere más capacidad (>500 retiros/día sostenidos o >100 PSE links/día), contactanos en <a href="mailto:hola@vectora.com.co">hola@vectora.com.co</a>. Configuramos límites custom per-cliente con visibility métrica.
+Si tu volumen requiere más capacidad (>500 retiros/día sostenidos o >100 PSE links/día), contáctanos en <a href="mailto:hola@vectora.com.co">hola@vectora.com.co</a>. Configuramos límites custom per-cliente con visibility métrica.

@@ -30,7 +30,7 @@ Retorna el saldo de ambas wallets (BREB + ACH) y el consolidado.
       `"FAST"` o `"ACH"` — legacy/interno, mantener por backward compat
     </ResponseField>
     <ResponseField name="availableCents" type="string">
-      Saldo disponible en centavos (BigInt-safe string). Dividí por 100 para pesos.
+      Saldo disponible en centavos (BigInt-safe string). Divide por 100 para pesos.
     </ResponseField>
     <ResponseField name="pendingOutCents" type="string">
       Fondos reservados por transferencias `PENDING` (centavos)
@@ -42,7 +42,7 @@ Retorna el saldo de ambas wallets (BREB + ACH) y el consolidado.
       Optimistic-locking version — incrementa con cada movimiento
     </ResponseField>
     <ResponseField name="maxTransferAmount" type="number">
-      Máximo que podés enviar **incluyendo** fee + IVA (centavos enteros)
+      Máximo que puedes enviar **incluyendo** fee + IVA (centavos enteros)
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -126,4 +126,4 @@ print(f'Saldo BREB: {data["wallets"][0]["availableCents"]}')
 
 ## Caching
 
-El response incluye `Cache-Control: private, max-age=10`. Cacheá 10s en tu cliente para reducir tráfico — la wallet no cambia más rápido que cada movimiento, y los movimientos invalidan tu cache vía signal aplicacional (response.version increment).
+El response incluye `Cache-Control: private, max-age=10`. Cachea 10s en tu cliente para reducir tráfico — la wallet no cambia más rápido que cada movimiento, y los movimientos invalidan tu cache vía signal aplicacional (response.version increment).

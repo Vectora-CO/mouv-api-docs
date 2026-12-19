@@ -4,7 +4,7 @@ description: Emitir una llave Bre-B para un cliente tuyo
 api: 'POST https://consola.mouvlatam.com/api/breb/collect-keys'
 ---
 
-Emite una llave Bre-B a nombre de un cliente tuyo. Mouv **deriva la llave del nombre** (vos nunca mandás el valor de la llave): `Panadería La Espiga` + documento `...3456` → `@PANADERIALAESPIG3456`.
+Emite una llave Bre-B a nombre de un cliente tuyo. Mouv **deriva la llave del nombre** (tú nunca mandas el valor de la llave): `Panadería La Espiga` + documento `...3456` → `@PANADERIALAESPIG3456`.
 
 **Scope requerido**: `WRITE` · **Requiere**: modo agregador habilitado para tu empresa.
 
@@ -15,11 +15,11 @@ Emite una llave Bre-B a nombre de un cliente tuyo. Mouv **deriva la llave del no
 ## Body
 
 <ParamField body="externalId" type="string" required>
-  El ID de tu cliente en TU sistema (1–64 chars, `[A-Za-z0-9._:-]`). Es la clave de idempotencia y el campo con el que después filtrás los recaudos.
+  El ID de tu cliente en TU sistema (1–64 chars, `[A-Za-z0-9._:-]`). Es la clave de idempotencia y el campo con el que después filtras los recaudos.
 </ParamField>
 
 <ParamField body="name" type="string" required>
-  Nombre de tu cliente (3–80 chars). De acá se deriva la llave: se normaliza (mayúsculas, sin tildes, sin sufijos societarios como SAS/LTDA) y se le agrega un sufijo de unicidad.
+  Nombre de tu cliente (3–80 chars). De aquí se deriva la llave: se normaliza (mayúsculas, sin tildes, sin sufijos societarios como SAS/LTDA) y se le agrega un sufijo de unicidad.
 </ParamField>
 
 <ParamField body="document" type="string">
@@ -50,10 +50,10 @@ En el caso `200`, el body incluye además `"idempotent": true`.
 | 400 | `VALIDATION_ERROR` | `externalId`/`name`/`document` no cumplen el formato |
 | 403 | `AGGREGATOR_NOT_ENABLED` | Tu empresa no tiene el modo agregador activo |
 | 403 | `INSUFFICIENT_SCOPE` | La API key es `READ` |
-| 409 | `KEY_TAKEN` | El nombre colisiona en la red incluso tras 3 variantes automáticas — el body trae `attempted[]` con lo intentado; probá con otro nombre |
-| 409 | `ACCOUNT_NOT_READY` | Tu cuenta de recaudo Bre-B aún no está lista — contactá a soporte |
-| 429 | `RATE_LIMIT_EXCEEDED` | Más de 30 creaciones/minuto — esperá y reintentá (idempotente) |
-| 502 | `PROVIDER_ERROR` | Error transitorio de la red — reintentá con el mismo `externalId` |
+| 409 | `KEY_TAKEN` | El nombre colisiona en la red incluso tras 3 variantes automáticas — el body trae `attempted[]` con lo intentado; prueba con otro nombre |
+| 409 | `ACCOUNT_NOT_READY` | Tu cuenta de recaudo Bre-B aún no está lista — contacta a soporte |
+| 429 | `RATE_LIMIT_EXCEEDED` | Más de 30 creaciones/minuto — espera y reintenta (idempotente) |
+| 502 | `PROVIDER_ERROR` | Error transitorio de la red — reintenta con el mismo `externalId` |
 
 <RequestExample>
 

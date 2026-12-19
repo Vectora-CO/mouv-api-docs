@@ -34,7 +34,7 @@ Genera un link PSE (pagosseguros.com.co) que un tercero usa para pagarte. Cuando
 </ParamField>
 
 <ParamField body="payerEmail" type="string" required>
-  Email válido — se usa para enviar el link si llamás `/share-email`.
+  Email válido — se usa para enviar el link si llamas `/share-email`.
 </ParamField>
 
 <ParamField body="payerPhone" type="string">
@@ -51,7 +51,7 @@ Genera un link PSE (pagosseguros.com.co) que un tercero usa para pagarte. Cuando
 <ResponseField name="status" type="string">`PENDING_CONFIRM` al inicio</ResponseField>
 <ResponseField name="amountCents" type="number">Lo que cotizaste</ResponseField>
 <ResponseField name="currency" type="string">`"COP"`</ResponseField>
-<ResponseField name="paygatewayUrl" type="string">**Compartilo con el pagador**. El link expira en 24h.</ResponseField>
+<ResponseField name="paygatewayUrl" type="string">**Compártelo con el pagador**. El link expira en 24h.</ResponseField>
 <ResponseField name="expiresAt" type="string">ISO 8601 — cuándo expira el link si no se paga</ResponseField>
 <ResponseField name="internalRef" type="string">Tu reference (si lo proveíste)</ResponseField>
 <ResponseField name="createdAt" type="string">ISO 8601</ResponseField>
@@ -94,7 +94,7 @@ const deposit = await fetch('https://consola.mouvlatam.com/api/deposits/pse', {
   }),
 }).then(r => r.json());
 
-// Enviá el link al pagador (por email/SMS/dashboard tu sistema)
+// Envía el link al pagador (por email/SMS/dashboard tu sistema)
 console.log(`Link de pago: ${deposit.paygatewayUrl}`);
 ```
 
@@ -139,15 +139,15 @@ console.log(`Link de pago: ${deposit.paygatewayUrl}`);
 | `FAILED` | Pagador intentó pero falló (ej. fondos insuficientes en su banco) |
 | `EXPIRED` | 24h sin pagar — el link ya no es válido |
 
-## Webhooks (próximamente)
+## Webhooks
 
-Cuando habilitemos webhooks salientes, recibirás un POST a tu URL configurada con evento `deposit.paid` cuando el pago confirme — sin tener que pollear.
+Hoy los [webhooks](/webhooks) existen solo para el Swap USDT→COP. Para los recaudos PSE todavía no hay eventos (como `deposit.paid`): consulta el estado con `GET /deposits`.
 
 ## Tip — flujo recomendado
 
 1. Cliente cobra a un cliente final (factura emitida en tu sistema)
 2. Tu sistema llama `POST /deposits/pse` con los datos del pagador + tu `internalRef`
-3. Mostrás el `paygatewayUrl` al pagador (o llamás `/share-email` para enviarlo)
+3. Muestras el `paygatewayUrl` al pagador (o llamas `/share-email` para enviarlo)
 4. Pagador completa PSE en su banco
-5. Tu sistema pollea `GET /deposits?status=PAID` cada N min (o espera webhook) y matchea por `internalRef`
+5. Tu sistema pollea `GET /deposits?status=PAID` cada N min y matchea por `internalRef`
 6. Marca factura como pagada en tu sistema

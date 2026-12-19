@@ -5,7 +5,7 @@ description: Obligaciones regulatorias colombianas — qué Mouv hace + qué nec
 
 Mouv Platform es una fintech regulada por la **Superintendencia Financiera de Colombia**. Toda operación está sujeta a SARLAFT (Sistema de Administración del Riesgo de Lavado de Activos y Financiación del Terrorismo).
 
-## Qué Mouv hace por vos automáticamente
+## Qué Mouv hace por ti automáticamente
 
 <CardGroup cols={2}>
   <Card title="Blacklist AML" icon="shield">
@@ -26,7 +26,7 @@ Mouv Platform es una fintech regulada por la **Superintendencia Financiera de Co
 
 ### Persistir el `targetDocument`
 
-Para retiros BREB, **`targetDocument` es obligatorio** (compliance SARLAFT). Lo obtenés del response de `/transfers/resolve-key`:
+Para retiros BREB, **`targetDocument` es obligatorio** (compliance SARLAFT). Lo obtienes del response de `/transfers/resolve-key`:
 
 ```javascript
 const resolved = await fetch('/transfers/resolve-key', ...).then(r => r.json());
@@ -42,7 +42,7 @@ await fetch('/transfers/send', {
 });
 ```
 
-Si omitís `targetDocument`, Mouv rechaza con `422 TARGET_DOCUMENT_REQUIRED` ANTES de mover fondos.
+Si omites `targetDocument`, Mouv rechaza con `422 TARGET_DOCUMENT_REQUIRED` ANTES de mover fondos.
 
 Para retiros ACH, el documento del titular va dentro de `destination.bankAccount.documentNumber` (mismo rol compliance).
 
@@ -56,7 +56,7 @@ Cada llave es atribución de auditoría: una llave revocada-tras-compromiso requ
 
 ### Mantener logs de tu lado
 
-Aunque Mouv tiene audit trail completo, **mantené tu propio log** de:
+Aunque Mouv tiene audit trail completo, **mantén tu propio log** de:
 - Quién llamó cada API request (usuario interno, sistema)
 - Quién aprobó cada operación financiera (si aplica multi-sig en tu sistema)
 - Reason codes para refunds / cancelaciones
@@ -70,7 +70,7 @@ Mouv emite reportes automáticos a UIAF cuando se cumplen umbrales:
 - Cliente con operaciones acumuladas sospechosas según patrones
 - Operaciones rechazadas por blacklist
 
-Tu empresa también puede tener obligaciones de reporte directo según tu actividad. Consultá con tu oficial de cumplimiento.
+Tu empresa también puede tener obligaciones de reporte directo según tu actividad. Consulta con tu oficial de cumplimiento.
 
 ## Caps por transferencia
 
@@ -79,7 +79,7 @@ Tu empresa también puede tener obligaciones de reporte directo según tu activi
 | **BREB** | $12.000.000 COP | Cap Banco República sistema Bre-B |
 | **ACH** | $2.000.000.000 COP | Cap interno Mouv (banking standard) |
 
-Para montos mayores: dividí en múltiples transferencias o contactá soporte para configuración special.
+Para montos mayores: divide en múltiples transferencias o contacta soporte para configuración special.
 
 ## Caps por contraparte (counterparty limits)
 
@@ -87,20 +87,20 @@ Configurables por tu empresa desde el dashboard (`/configuracion/aml`). Default:
 - **Diario**: $50.000.000 COP por tercero (suma cross-rail)
 - **Mensual**: $500.000.000 COP por tercero
 
-Si tu operativa requiere caps más altos, contactanos con justificación + documentación KYC del tercero.
+Si tu operativa requiere caps más altos, contáctanos con justificación + documentación KYC del tercero.
 
 ## Régimen tributario IVA
 
 Las comisiones de Mouv tienen IVA 19% para empresas en **régimen común** colombiano. Mouv detecta automáticamente tu régimen desde tu información KYB y aplica IVA solo cuando corresponde. El campo `ivaApplicable` en cada quote te dice si tu empresa está sujeta.
 
-Si pensás que el flag está mal configurado, contactanos.
+Si piensas que el flag está mal configurado, contáctanos.
 
 ## Sospecha de fraude
 
-Si detectás actividad sospechosa (uso de tu API key fuera de tus sistemas, montos no autorizados):
+Si detectas actividad sospechosa (uso de tu API key fuera de tus sistemas, montos no autorizados):
 
-1. **Revocá la llave inmediatamente** desde el dashboard
-2. **Notificanos** a `hola@vectora.com.co` con timestamp + transacciones sospechosas
+1. **Revoca la llave inmediatamente** desde el dashboard
+2. **Notifícanos** a `hola@vectora.com.co` con timestamp + transacciones sospechosas
 3. Mouv asistirá con la documentación SAR si aplica
 
 ## Documentación oficial

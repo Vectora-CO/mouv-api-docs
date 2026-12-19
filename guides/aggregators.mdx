@@ -1,24 +1,24 @@
 ---
 title: Agregadores — recaudo Bre-B para tus clientes
-description: Emití llaves Bre-B para cada uno de tus clientes y conciliá cada pago automáticamente
+description: Emite llaves Bre-B para cada uno de tus clientes y concilia cada pago automáticamente
 ---
 
-Si tu empresa es un **agregador de pagos** (le cobrás a los clientes de tus clientes), Mouv te permite emitir **una llave Bre-B por cada cliente tuyo** — con el nombre de tu cliente — y saber exactamente **a quién le pagaron** en cada recaudo. Sin límite de llaves: si tenés 1.000 clientes, emitís 1.000 llaves.
+Si tu empresa es un **agregador de pagos** (le cobras a los clientes de tus clientes), Mouv te permite emitir **una llave Bre-B por cada cliente tuyo** — con el nombre de tu cliente — y saber exactamente **a quién le pagaron** en cada recaudo. Sin límite de llaves: si tienes 1.000 clientes, emites 1.000 llaves.
 
 <Note>
-Esta sección requiere que Mouv habilite el modo agregador para tu empresa. Escribinos a [hola@vectora.com.co](mailto:hola@vectora.com.co) para activarlo. Sin la activación, los endpoints responden `403 AGGREGATOR_NOT_ENABLED`.
+Esta sección requiere que Mouv habilite el modo agregador para tu empresa. Escríbenos a [hola@vectora.com.co](mailto:hola@vectora.com.co) para activarlo. Sin la activación, los endpoints responden `403 AGGREGATOR_NOT_ENABLED`.
 </Note>
 
 ## Cómo funciona
 
-1. **Emitís una llave por cliente** con `POST /breb/collect-keys`, mandando el **nombre** de tu cliente y tu **`externalId`** (el ID de ese cliente en TU sistema). Mouv deriva la llave del nombre — por ejemplo `Panadería La Espiga` → `@PANADERIALAESPIG3456` — vos nunca inventás el valor.
+1. **Emites una llave por cliente** con `POST /breb/collect-keys`, mandando el **nombre** de tu cliente y tu **`externalId`** (el ID de ese cliente en TU sistema). Mouv deriva la llave del nombre — por ejemplo `Panadería La Espiga` → `@PANADERIALAESPIG3456` — tú nunca inventas el valor.
 2. **Tu cliente cobra** compartiendo su llave o su código QR (`POST /breb/collect-keys/{id}/qr`). Cualquier persona le paga desde su app bancaria por Bre-B.
-3. **El dinero se acredita a TU saldo** en Mouv (vos sos nuestro cliente; tus clientes son tuyos). Cada pago queda marcado con la llave que lo recibió.
-4. **Conciliás por polling** con `GET /deposits?rail=BREB&externalId=...`: cada depósito trae el objeto `brebKey` con tu `externalId` — sabés a qué cliente tuyo pertenece cada peso, con nombre, documento y banco del pagador.
+3. **El dinero se acredita a TU saldo** en Mouv (tú eres nuestro cliente; tus clientes son tuyos). Cada pago queda marcado con la llave que lo recibió.
+4. **Concilias por polling** con `GET /deposits?rail=BREB&externalId=...`: cada depósito trae el objeto `brebKey` con tu `externalId` — sabes a qué cliente tuyo pertenece cada peso, con nombre, documento y banco del pagador.
 
 ## Idempotencia (importante)
 
-`POST /breb/collect-keys` es **idempotente por `externalId`**: si reintentás con el mismo `externalId` (timeout, reintento de tu job, doble click), recibís `200` con la llave ya existente — jamás se crea una segunda llave para el mismo cliente. Diseñá tu integración para reintentar con confianza.
+`POST /breb/collect-keys` es **idempotente por `externalId`**: si reintentas con el mismo `externalId` (timeout, reintento de tu job, doble click), recibes `200` con la llave ya existente — jamás se crea una segunda llave para el mismo cliente. Diseña tu integración para reintentar con confianza.
 
 ## Loop de alta masiva (ejemplo: 1.000 clientes)
 
@@ -33,7 +33,7 @@ done
 ```
 
 - Límite de creación: **30 llaves por minuto** (el resto de tu lote espera y reintenta — el `externalId` idempotente hace el reintento gratis). 1.000 llaves ≈ 35 minutos.
-- Si un nombre colisiona en la red nacional Bre-B, Mouv intenta automáticamente hasta 3 variantes; si todas están tomadas recibís `409 KEY_TAKEN` con las variantes intentadas — cambiá levemente el nombre y reintentá.
+- Si un nombre colisiona en la red nacional Bre-B, Mouv intenta automáticamente hasta 3 variantes; si todas están tomadas recibes `409 KEY_TAKEN` con las variantes intentadas — cambia levemente el nombre y reintenta.
 
 ## Conciliación por polling
 
@@ -58,7 +58,7 @@ Cada item incluye:
 ```
 
 <Tip>
-Corré el polling cada 1–5 minutos con `?limit=100` y quedate con los `id` ya procesados. Los pagos Bre-B se acreditan en segundos, así que un polling corto da una experiencia casi en tiempo real.
+Corre el polling cada 1–5 minutos con `?limit=100` y quédate con los `id` ya procesados. Los pagos Bre-B se acreditan en segundos, así que un polling corto da una experiencia casi en tiempo real.
 </Tip>
 
 ## Qué ve la persona que paga

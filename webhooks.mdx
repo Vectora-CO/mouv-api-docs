@@ -1,0 +1,362 @@
+---
+title: Webhooks
+description: Recibe avisos firmados cuando cambia una operación, en lugar de consultar su estado
+---
+
+Los webhooks de Mouv te envían un `POST` firmado a tu servidor cada vez que cambia el estado de una operación, para que no tengas que consultarla repetidamente.
+
+<Note>
+**Hoy los webhooks existen solo para el [Swap USDT→COP](/guides/swap-usdt-cop).** Los retiros, los recaudos PSE y la conversión COP→USDT siguen funcionando por consulta (polling). Cuando se agreguen más eventos se documentarán aquí.
+</Note>
+
+## Cómo funciona
+
+1. Registras **una URL HTTPS** de tu servidor en el dashboard de Mouv. Mouv te muestra una **clave de firma** (`whsec_...`) **una sola vez**.
+2. Cuando una orden o un depósito cambia de estado, Mouv envía un `POST` con el evento a tu URL.
+3. Verificas la firma con tu clave, procesas el evento y respondes `2xx`.
+4. Si no respondes `2xx` a tiempo, Mouv reintenta.
+
+## Registrar tu endpoint
+
+El alta se hace **desde el dashboard**, no por API:
+
+1. Inicia sesión en [consola.mouvlatam.com](https://consola.mouvlatam.com) con un usuario `ADMIN` de tu empresa.
+2. Ve a la página **API keys** → sección **Webhooks — Swap USDT→COP**.
+3. Ingresa la URL de tu servidor y los eventos que quieres recibir. Confirma con tu código **2FA**.
+4. Copia la clave de firma (`whsec_...`) y guárdala en tu gestor de secretos. **Se muestra una sola vez**: Mouv no puede volver a mostrarla. Si la pierdes, rota la clave.
+
+Reglas:
+
+- Solo disponible para empresas con el Swap USDT→COP por API habilitado. Si no, el alta responde `403 WEBHOOKS_NOT_ENABLED`.
+- La URL debe ser `https`, usar el puerto **443**, no incluir usuario ni contraseña y tener como máximo 500 caracteres. Debe apuntar a un host público: todas las direcciones IP a las que resuelva deben ser públicas (si no, el alta se rechaza con `URL_PRIVATE_HOST` o `URL_UNRESOLVABLE`; con otro puerto, `URL_PORT_NOT_ALLOWED`; con credenciales, `URL_CREDENTIALS`). Mouv no sigue redirecciones.
+- Hay **un endpoint por empresa**. Un segundo alta responde `409 WEBHOOK_ENDPOINT_EXISTS`: modifica el existente o rota su clave.
+- Puedes enviar un evento de prueba (`webhook.test`) desde el dashboard para validar tu receptor. El tope es de **5 pruebas por minuto** (`429 TOO_MANY_REQUESTS`); si los avisos están pausados temporalmente responde `409 WEBHOOKS_PAUSED`.
+- Mouv puede deshabilitar tu endpoint si es necesario. Un endpoint deshabilitado por Mouv **no lo puedes reactivar tú** (`403 WEBHOOK_DISABLED_BY_MOUV`): contacta a soporte. Un endpoint que deshabilitaste tú sí puedes reactivarlo, con 2FA.
+- Al deshabilitar un endpoint se descartan las entregas pendientes y mientras esté deshabilitado no se encola ningún evento. Si lo reactivas, recupera lo que te falte con la [reconciliación](#reconciliar-con-polling).
+- Si Mouv **deshabilita el acceso por API** de tu empresa, se dejan de enviar avisos. Podrás seguir viendo el endpoint y deshabilitarlo desde el dashboard, pero crear, reactivar, rotar la clave y enviar pruebas exigen el acceso habilitado.
+- Si dos actualizaciones del endpoint coinciden, una puede responder `409 CONFLICT`: recarga y vuelve a intentar.
+- El estado y las últimas entregas se ven en el dashboard.
+
+### Rotar la clave de firma
+
+Desde la misma sección del dashboard, con 2FA, genera una clave nueva. Durante un período de convivencia (24 horas) Mouv firma con **las dos**: el header `Mouv-Signature` trae dos valores `v1`, uno por clave. Tu receptor acepta el evento si **cualquiera** coincide con alguna de las claves que conoce. Para rotar sin perder eventos:
+
+1. Genera la clave nueva en el dashboard.
+2. Configura tu receptor para aceptar la clave nueva **y** la anterior.
+3. Cuando termine la convivencia, elimina la anterior.
+
+Ten en cuenta:
+
+- La clave nueva puede tardar **hasta 1 minuto** en empezar a firmar; durante ese lapso las entregas pueden seguir firmadas solo con la anterior. Acepta ambas desde antes de rotar.
+- Mouv conserva **solo la clave inmediatamente anterior**. Si rotas dos veces dentro de las 24 horas, la primera clave deja de firmar de inmediato y un receptor que solo la conozca rechazará todo.
+
+## Eventos
+
+| Evento (`type`) | Cuándo se envía |
+|---|---|
+| `swap_usdt_cop.order.updated` | Cada vez que cambia el estado de una orden de venta aceptada, o cuando se acreditan pesos a tu saldo (incluidas las acreditaciones parciales, sin cambio de estado) |
+| `swap_usdt_cop.deposit.updated` | Cada vez que cambia el estado de un depósito de USDT (`CONFIRMANDO`, `EN_REVISION`, `DISPONIBLE`, `NO_ACEPTADO`) |
+| `webhook.test` | Cuando pides un evento de prueba desde el dashboard |
+
+No se envían eventos de cotizaciones que nunca aceptaste (`COTIZADA`, `VENCIDA`). Ver los estados en [Swap USDT→COP](/guides/swap-usdt-cop#estados-de-una-orden) y en [Diccionarios](/dictionaries).
+
+## Sobre del evento
+
+Todos los eventos tienen el mismo sobre:
+
+```json
+{
+  "id": "swap_usdt_cop.order:e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38:v4",
+  "type": "swap_usdt_cop.order.updated",
+  "created_at": "2026-12-18T15:42:30.512Z",
+  "data": {
+    "order": {
+      "id": "e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38",
+      "status": "COMPLETADA",
+      "fundingMode": "PREFUNDED",
+      "usdtAmount": "1000.00",
+      "usdtAmountMicro": "1000000000",
+      "copAmount": "3982257.37",
+      "copAmountCents": "398225737",
+      "feeAmountCents": "3009263",
+      "penaltyAmountCents": "0",
+      "rate": "3982.2574",
+      "quoteExpiresAt": "2026-12-18T15:00:25.000Z",
+      "settleDeadlineAt": null,
+      "acceptedAt": "2026-12-18T15:00:12.000Z",
+      "copCreditedAmountCents": "398225737",
+      "copCreditedAt": "2026-12-18T15:42:30.000Z",
+      "createdAt": "2026-12-18T15:00:00.000Z",
+      "updatedAt": "2026-12-18T15:42:30.000Z"
+    },
+    "previousStatus": "PENDIENTE_DE_ACREDITACION",
+    "sequence": 4
+  }
+}
+```
+
+| Campo | Descripción |
+|---|---|
+| `id` | Identificador único del evento. Es el mismo valor del header `Mouv-Event-Id`. Úsalo para **deduplicar** y trátalo como un texto opaco |
+| `type` | Tipo de evento |
+| `created_at` | Cuándo se generó el evento (ISO 8601, UTC) |
+| `data` | Contenido del evento. Depende de `type` |
+
+### `swap_usdt_cop.order.updated`
+
+`data.order` es la misma orden que devuelve [`GET /ramp/orders/{id}`](/api-reference/swap-usdt-cop/get), tal como quedó **después** del cambio. Además:
+
+| Campo | Descripción |
+|---|---|
+| `data.previousStatus` | Estado público anterior de la orden. Puede ser **igual** a `status` (por ejemplo, en una acreditación parcial de pesos) |
+| `data.sequence` | Número que **solo aumenta** con los cambios de la misma orden y **puede saltar valores** (no todos los cambios internos generan un evento). Úsalo para ignorar eventos viejos que lleguen tarde, no para detectar eventos perdidos |
+
+Una acreditación parcial de pesos genera un evento sin cambio de estado: revisa `data.order.copCreditedAmountCents` y no asumas pago completo hasta `COMPLETADA`.
+
+### `swap_usdt_cop.deposit.updated`
+
+```json
+{
+  "id": "swap_usdt_cop.deposit:7b1c0f52-9d3e-4a68-8e21-4c5f6a7b8c90:v3",
+  "type": "swap_usdt_cop.deposit.updated",
+  "created_at": "2026-12-18T14:31:02.044Z",
+  "data": {
+    "deposit": {
+      "id": "7b1c0f52-9d3e-4a68-8e21-4c5f6a7b8c90",
+      "network": "TRON",
+      "txHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "usdt": "5000",
+      "availableUsdt": "5000",
+      "status": "DISPONIBLE",
+      "detectedAt": "2026-12-18T14:20:11.000Z"
+    },
+    "previousStatus": "EN_REVISION",
+    "sequence": 3
+  }
+}
+```
+
+`data.deposit` tiene la misma forma que cada elemento de `deposits` en [`GET /ramp/summary`](/api-reference/swap-usdt-cop/summary). En el primer evento de un depósito, `data.previousStatus` es `null`; `data.sequence` aplica igual que en las órdenes (solo aumenta, puede saltar valores).
+
+### `webhook.test`
+
+Evento de prueba con el mismo sobre y la misma firma. Úsalo para verificar tu receptor antes de operar. Se entrega aunque tu endpoint no esté suscrito a ningún evento del swap, y su `id` empieza con `webhook.test:`. No trae datos de operaciones:
+
+```json
+{
+  "id": "webhook.test:5d0f3c1e-8a47-4b92-9c6d-2e7f1a3b4c58",
+  "type": "webhook.test",
+  "created_at": "2026-12-18T15:00:00.000Z",
+  "data": {
+    "message": "Prueba de webhook de Mouv.",
+    "endpointId": "c2b9a7e4-1f36-4d85-a0b3-6e8d9f2c1a47"
+  }
+}
+```
+
+## Headers de cada entrega
+
+| Header | Descripción |
+|---|---|
+| `Content-Type` | `application/json` |
+| `User-Agent` | `Mouv-Webhooks/1.0` |
+| `Mouv-Signature` | Firma del evento. Formato `t=<unix_segundos>,v1=<hex>`. Puede traer **dos** `v1` durante una rotación |
+| `Mouv-Event-Id` | Identificador único del evento (igual a `id` del body) |
+| `Mouv-Event-Type` | Tipo de evento (igual a `type` del body) |
+| `Mouv-Delivery-Attempt` | Número de intento de esta entrega: `1` la primera vez, `2` en el primer reintento, etc. |
+
+## Verificar la firma
+
+**Verifica siempre la firma antes de procesar el evento.** Sin esa verificación, cualquiera que conozca tu URL podría enviarte eventos falsos.
+
+La firma es un HMAC-SHA256 en hexadecimal sobre el texto `t + "." + cuerpo`, donde:
+
+- `t` es el valor de `t=` del header `Mouv-Signature` (segundos Unix).
+- `cuerpo` son los **bytes exactos del body HTTP**, tal como llegaron. **No vuelvas a serializar el JSON**: cualquier diferencia de espacios o de orden de claves cambia la firma.
+- La clave es tu clave de firma, completa, tal como Mouv la mostró, **incluido el prefijo `whsec_`**.
+
+Pasos:
+
+1. Lee el header `Mouv-Signature` y separa `t` y todos los `v1`.
+2. Rechaza el evento si `|ahora - t|` supera **300 segundos** (protección contra reenvíos).
+3. Calcula `HMAC_SHA256(clave, t + "." + cuerpo)` en hexadecimal, para cada clave que aceptes (la actual y, durante una rotación, la anterior).
+4. Compara con cada `v1` en **tiempo constante**. Si alguno coincide con alguna de tus claves, la firma es válida.
+
+### Node.js
+
+```javascript
+import crypto from 'node:crypto';
+import express from 'express';
+
+const SECRETS = [process.env.MOUV_WEBHOOK_SECRET, process.env.MOUV_WEBHOOK_SECRET_PREVIOUS].filter(Boolean);
+const TOLERANCE_SEC = 300;
+
+function verifyMouvSignature(header, rawBody, secrets = SECRETS, toleranceSec = TOLERANCE_SEC) {
+  if (typeof header !== 'string' || header.length === 0 || header.length > 1024) return false;
+
+  let t = null;
+  const signatures = [];
+  for (const part of header.split(',')) {
+    const [key, value] = [part.slice(0, part.indexOf('=')).trim(), part.slice(part.indexOf('=') + 1).trim()];
+    if (key === 't' && /^\d{1,12}$/.test(value)) t = Number(value);
+    else if (key === 'v1' && /^[0-9a-f]{64}$/.test(value)) signatures.push(Buffer.from(value, 'hex'));
+  }
+  if (t === null || signatures.length === 0) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - t) > toleranceSec) return false;
+
+  let valid = false;
+  for (const secret of secrets) {
+    const expected = crypto
+      .createHmac('sha256', secret)
+      .update(`${t}.`, 'utf8')
+      .update(rawBody) // Buffer con los bytes exactos del body
+      .digest();
+    for (const candidate of signatures) {
+      // timingSafeEqual exige el mismo largo; no cortes antes de comparar todas
+      if (candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected)) valid = true;
+    }
+  }
+  return valid;
+}
+
+const app = express();
+
+// IMPORTANTE: express.raw entrega el body como Buffer, sin parsearlo.
+app.post('/webhooks/mouv', express.raw({ type: 'application/json', limit: '1mb' }), (req, res) => {
+  if (!verifyMouvSignature(req.get('Mouv-Signature'), req.body)) {
+    return res.status(400).send('firma inválida');
+  }
+
+  const eventId = req.get('Mouv-Event-Id');
+  const event = JSON.parse(req.body.toString('utf8'));
+
+  // Responde rápido (< 5 s) y procesa en segundo plano o en una cola.
+  // Deduplica por eventId: la entrega es "al menos una vez".
+  enqueueOnce(eventId, event);
+
+  res.sendStatus(200);
+});
+```
+
+### Python
+
+```python
+import hashlib
+import hmac
+import os
+import re
+import time
+
+from flask import Flask, request
+
+SECRETS = [s for s in (os.environ.get("MOUV_WEBHOOK_SECRET"), os.environ.get("MOUV_WEBHOOK_SECRET_PREVIOUS")) if s]
+TOLERANCE_SEC = 300
+
+app = Flask(__name__)
+
+
+def verify_mouv_signature(header, raw_body: bytes, secrets=SECRETS, tolerance_sec=TOLERANCE_SEC) -> bool:
+    if not header or len(header) > 1024:
+        return False
+
+    t = None
+    signatures = []
+    for part in header.split(","):
+        key, _, value = part.strip().partition("=")
+        if key == "t" and re.fullmatch(r"\d{1,12}", value):
+            t = int(value)
+        elif key == "v1" and re.fullmatch(r"[0-9a-f]{64}", value):
+            signatures.append(value)
+    if t is None or not signatures:
+        return False
+    if abs(int(time.time()) - t) > tolerance_sec:
+        return False
+
+    valid = False
+    for secret in secrets:
+        expected = hmac.new(
+            secret.encode("utf-8"),
+            f"{t}.".encode("utf-8") + raw_body,  # bytes exactos del body
+            hashlib.sha256,
+        ).hexdigest()
+        for candidate in signatures:
+            # compara todas las combinaciones, sin cortar antes
+            if hmac.compare_digest(candidate, expected):
+                valid = True
+    return valid
+
+
+@app.post("/webhooks/mouv")
+def mouv_webhook():
+    raw_body = request.get_data()  # bytes crudos, antes de parsear el JSON
+    if not verify_mouv_signature(request.headers.get("Mouv-Signature"), raw_body):
+        return "firma inválida", 400
+
+    event_id = request.headers.get("Mouv-Event-Id")
+    event = request.get_json(force=True)
+
+    # Responde rápido (< 5 s) y procesa en segundo plano o en una cola.
+    # Deduplica por event_id: la entrega es "al menos una vez".
+    enqueue_once(event_id, event)
+
+    return "", 200
+```
+
+<Warning>
+Si usas un framework que parsea el JSON antes de que llegue a tu código (por ejemplo `express.json()`), la firma **no** va a coincidir. Lee el body crudo, verifica y solo después parsea.
+</Warning>
+
+## Responder correctamente
+
+- Responde con un código **`2xx`** en **menos de 5 segundos**. Mouv da por entregado el evento solo con un `2xx`.
+- Cualquier otra respuesta (`3xx`, `4xx`, `5xx`), un timeout o un error de red cuenta como entrega fallida y se reintenta.
+- **No se siguen redirecciones**: una respuesta `301` o `302` es una entrega fallida. Registra la URL final directamente.
+- Mouv **no lee el cuerpo de tu respuesta**: no hace falta devolver nada.
+- Haz el trabajo pesado después de responder (cola o proceso en segundo plano). Si tu receptor tarda más de 5 segundos recibirás el mismo evento varias veces.
+
+## Reintentos
+
+Si una entrega falla, Mouv reintenta con esta espera entre intentos:
+
+| Intento | Espera antes del intento |
+|---|---|
+| 1 | Inmediato |
+| 2 | 5 segundos |
+| 3 | 15 segundos |
+| 4 | 1 minuto |
+| 5 | 5 minutos |
+| 6 | 15 minutos |
+
+Son **6 intentos en total**, unos 21 minutos desde el primero. Los tiempos son aproximados (el envío corre en ciclos de unos 10 segundos). Si el sexto intento también falla, el evento queda como **no entregado** y Mouv no lo vuelve a enviar por su cuenta: usa la reconciliación de abajo para recuperar el estado.
+
+## Entrega al menos una vez, sin orden garantizado
+
+- **Al menos una vez.** Un mismo evento puede llegar más de una vez (por ejemplo, si tu servidor procesó el evento pero respondió tarde). **Deduplica por `Mouv-Event-Id`**: guarda los ids ya procesados y ignora los repetidos.
+- **Sin orden garantizado.** Los eventos de una misma orden pueden llegar desordenados, sobre todo durante los reintentos. Para no pisar un estado nuevo con uno viejo, compara `data.sequence` (mayor = más reciente) o `data.order.updatedAt` y descarta el evento si ya tienes uno más reciente de esa orden.
+
+## Reconciliar con polling
+
+Los webhooks son una **notificación**, no la fuente de verdad. Una caída de tu servidor de más de ~21 minutos, o un endpoint deshabilitado, deja eventos sin entregar. Para quedar al día:
+
+1. Guarda el `updatedAt` más reciente que hayas procesado por cualquier vía.
+2. Periódicamente (por ejemplo cada 5 a 15 minutos) y siempre después de una caída, consulta [`GET /ramp/orders?updatedSince=<ese valor menos 5 minutos>`](/api-reference/swap-usdt-cop/list). El margen de solapamiento es necesario: `updatedAt` lo fija Mouv al ejecutar la actualización y no al confirmarla, así que un cambio puede hacerse visible con un `updatedAt` anterior al último que viste.
+3. Aplica los cambios de forma idempotente, deduplicando por `id` + `updatedAt`/`status`, con la misma lógica que para los webhooks.
+
+Para depósitos, consulta `deposits` en [`GET /ramp/summary`](/api-reference/swap-usdt-cop/summary).
+
+## Buenas prácticas
+
+<CardGroup cols={2}>
+  <Card title="Verifica siempre la firma">
+    Sobre el body crudo y con comparación en tiempo constante. Rechaza lo que no coincida o tenga más de 5 minutos de antigüedad.
+  </Card>
+  <Card title="Responde rápido">
+    `2xx` en menos de 5 segundos. Encola el trabajo y procésalo aparte.
+  </Card>
+  <Card title="Deduplica">
+    Guarda `Mouv-Event-Id` y ignora los repetidos.
+  </Card>
+  <Card title="Guarda la clave en un gestor de secretos">
+    La clave de firma se muestra una sola vez. Si se filtra, rótala de inmediato desde el dashboard.
+  </Card>
+</CardGroup>

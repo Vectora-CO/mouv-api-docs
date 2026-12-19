@@ -21,7 +21,7 @@ Verifica una llave Bre-B (celular, correo, alias, o cédula) contra el directori
 </ParamField>
 
 <ParamField body="keyType" type="string" default="AUTO">
-  Opcional. Si lo omitís (recomendado), Mouv usa `AUTO` y la red Bre-B detecta el tipo automáticamente. Valores válidos: `PHONE`, `EMAIL`, `ALPHANUM`, `NRIC`, `AUTO`.
+  Opcional. Si lo omites (recomendado), Mouv usa `AUTO` y la red Bre-B detecta el tipo automáticamente. Valores válidos: `PHONE`, `EMAIL`, `ALPHANUM`, `NRIC`, `AUTO`.
 </ParamField>
 
 ## Response 200 (llave encontrada y activa)
@@ -40,7 +40,7 @@ Verifica una llave Bre-B (celular, correo, alias, o cédula) contra el directori
     <ResponseField name="bankAccountType" type="string">`"Ahorros"` o `"Corriente"`</ResponseField>
     <ResponseField name="status" type="string">`"active"` (las inactivas retornan 422)</ResponseField>
     <ResponseField name="idType" type="string">`"CC"`, `"CE"`, o `"NIT"`</ResponseField>
-    <ResponseField name="idValue" type="string">Número de documento del titular. **Usalo como `targetDocument` en `/transfers/send`** (SARLAFT compliance)</ResponseField>
+    <ResponseField name="idValue" type="string">Número de documento del titular. **Úsalo como `targetDocument` en `/transfers/send`** (SARLAFT compliance)</ResponseField>
   </Expandable>
 </ResponseField>
 
@@ -124,7 +124,7 @@ print(f"Titular: {recipient['fullName']}, doc: {recipient['idValue']}")
 
 ## Notas
 
-- **No comprometés fondos**: este endpoint es consulta pura, no genera transacciones
+- **No comprometes fondos**: este endpoint es consulta pura, no genera transacciones
 - **Auto-detect**: el `keyType` retornado proviene de Bre-B oficial — siempre confiable
-- **SARLAFT**: el `recipient.idValue` es el documento del titular registrado. Persistilo como `targetDocument` al enviar
-- **Cache**: NO cacheés este response — la llave puede desactivarse en cualquier momento
+- **SARLAFT**: el `recipient.idValue` es el documento del titular registrado. Persístelo como `targetDocument` al enviar
+- **Cache**: NO caches este response — la llave puede desactivarse en cualquier momento

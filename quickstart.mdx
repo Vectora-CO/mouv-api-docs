@@ -1,23 +1,23 @@
 ---
 title: Quickstart
-description: Hacé tu primera request en 5 minutos
+description: Haz tu primera request en 5 minutos
 ---
 
 ## Pre-requisitos
 
 <Steps>
   <Step title="Cuenta Mouv activa">
-    Si todavía no la tenés, contactá <a href="mailto:hola@vectora.com.co">hola@vectora.com.co</a> para onboarding.
+    Si todavía no la tienes, contacta <a href="mailto:hola@vectora.com.co">hola@vectora.com.co</a> para onboarding.
   </Step>
   <Step title="API key generada">
-    Seguí los pasos en [Autenticación](/authentication). Para este quickstart usá scope **WRITE**.
+    Sigue los pasos en [Autenticación](/authentication). Para este quickstart usa scope **WRITE**.
   </Step>
   <Step title="curl + jq instalados">
     Para los ejemplos de esta guía. Cualquier HTTP client funciona (Postman, Insomnia, fetch, axios, requests, etc.).
   </Step>
 </Steps>
 
-## 1. Verificá tu saldo
+## 1. Verifica tu saldo
 
 ```bash
 curl -s https://consola.mouvlatam.com/api/wallets/balance \
@@ -60,10 +60,10 @@ Respuesta esperada:
 ```
 
 <Note>
-`rail` es el campo público (`BREB` o `ACH`). `type` (`FAST` / `ACH`) es legacy y se mantiene por backward compat — para integraciones nuevas usá `rail`.
+`rail` es el campo público (`BREB` o `ACH`). `type` (`FAST` / `ACH`) es legacy y se mantiene por backward compat — para integraciones nuevas usa `rail`.
 </Note>
 
-## 2. Resolvé una llave Bre-B
+## 2. Resuelve una llave Bre-B
 
 ```bash
 curl -s -X POST https://consola.mouvlatam.com/api/transfers/resolve-key \
@@ -98,7 +98,7 @@ Respuesta exitosa:
 Omitimos `keyType` — la API auto-detecta el tipo desde la red Bre-B (Pix Brasil DICT-style pattern). El response te dice qué tipo identificó.
 </Tip>
 
-## 3. Cotizá una transferencia BREB
+## 3. Cotiza una transferencia BREB
 
 ```bash
 curl -s -X POST https://consola.mouvlatam.com/api/transfers/quote \
@@ -128,7 +128,7 @@ Respuesta:
 }
 ```
 
-## 4. Ejecutá el retiro
+## 4. Ejecuta el retiro
 
 ```bash
 curl -s -X POST https://consola.mouvlatam.com/api/transfers/send \
@@ -165,12 +165,12 @@ Respuesta (201):
 ```
 
 <Warning>
-`targetName` + `targetDocument` son **obligatorios SARLAFT**. Sacalos del response de `/transfers/resolve-key` (campos `recipient.fullName` + `recipient.idValue`).
+`targetName` + `targetDocument` son **obligatorios SARLAFT**. Sácalos del response de `/transfers/resolve-key` (campos `recipient.fullName` + `recipient.idValue`).
 </Warning>
 
-## 5. Consultá el estado
+## 5. Consulta el estado
 
-La transferencia inicia en `PENDING` y pasa a `COMPLETED` cuando el rail Bre-B confirma (~5-30s). Polleá el estado:
+La transferencia inicia en `PENDING` y pasa a `COMPLETED` cuando el rail Bre-B confirma (~5-30s). Pollea el estado:
 
 ```bash
 curl -s "https://consola.mouvlatam.com/api/wallets/transactions/8e39f393-..." \
@@ -182,16 +182,19 @@ curl -s "https://consola.mouvlatam.com/api/wallets/transactions/8e39f393-..." \
 
 <CardGroup cols={2}>
   <Card title="Retiros ACH" icon="building-columns" href="/api-reference/transfers/send">
-    Aprendé a transferir a cuentas bancarias tradicionales
+    Aprende a transferir a cuentas bancarias tradicionales
   </Card>
   <Card title="Recaudos PSE" icon="circle-down" href="/api-reference/deposits/create-pse">
-    Generá links PSE para cobrar a terceros
+    Genera links PSE para cobrar a terceros
   </Card>
   <Card title="Conversión COP→USDT" icon="arrow-right-arrow-left" href="/guides/swap-cop-usdt">
     Compra USDT con tus pesos y recíbelos en tu billetera, paso a paso
   </Card>
+  <Card title="Swap USDT→COP" icon="arrow-right-arrow-left" href="/guides/swap-usdt-cop">
+    Vende USDT y recibe los pesos en tu saldo, con avisos por webhook
+  </Card>
   <Card title="Multi-sig" icon="users" href="/scopes-and-permissions">
-    Configurá firma múltiple para transferencias grandes
+    Configura firma múltiple para transferencias grandes
   </Card>
   <Card title="Manejo de errores" icon="triangle-exclamation" href="/errors">
     Códigos de error completos y cómo reintentar

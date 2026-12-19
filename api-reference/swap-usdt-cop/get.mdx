@@ -1,0 +1,81 @@
+---
+title: GET /ramp/orders/{id}
+description: Consultar una orden de venta
+api: 'GET https://consola.mouvlatam.com/api/ramp/orders/{id}'
+---
+
+Devuelve una orden de venta de tu empresa, incluidas las cotizaciones que todavía no aceptaste o que vencieron.
+
+**Scope requerido**: `SWAP`.
+
+## Path params
+
+<ParamField path="id" type="string" required>
+  `order.id` devuelto por [`POST /ramp/quotes`](/api-reference/swap-usdt-cop/create-quote). Un `id` con formato inválido, de otra empresa o que no sea una venta responde `404 ORDER_NOT_FOUND`.
+</ParamField>
+
+## Response 200
+
+```json
+{
+  "id": "e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38",
+  "status": "COMPLETADA",
+  "fundingMode": "PREFUNDED",
+  "usdtAmount": "1000.00",
+  "usdtAmountMicro": "1000000000",
+  "copAmount": "3982257.37",
+  "copAmountCents": "398225737",
+  "feeAmountCents": "3009263",
+  "penaltyAmountCents": "0",
+  "rate": "3982.2574",
+  "quoteExpiresAt": "2026-12-18T15:00:25.000Z",
+  "settleDeadlineAt": null,
+  "acceptedAt": "2026-12-18T15:00:12.000Z",
+  "copCreditedAmountCents": "398225737",
+  "copCreditedAt": "2026-12-18T15:42:30.000Z",
+  "createdAt": "2026-12-18T15:00:00.000Z",
+  "updatedAt": "2026-12-18T15:42:30.000Z"
+}
+```
+
+A diferencia de cotizar y aceptar (que responden `{ "order": {...}, "replay": ... }`), esta consulta devuelve **el objeto de la orden directamente**, sin envoltorio.
+
+### Campos de la orden
+
+| Campo | Descripción |
+|---|---|
+| `id` | Identificador de la orden |
+| `status` | Estado público. Ver [estados](/guides/swap-usdt-cop#estados-de-una-orden) |
+| `fundingMode` | `PREFUNDED` o `CREDIT` |
+| `usdtAmount` / `usdtAmountMicro` | USDT de la orden (decimal con 2 decimales / entero en millonésimas) |
+| `copAmount` / `copAmountCents` | Pesos que recibes, con la comisión (y la penalidad, si hubo) ya descontadas |
+| `feeAmountCents` | Comisión que pagas, en centavos |
+| `penaltyAmountCents` | Penalidad por envío tardío con `CREDIT`, en centavos. `"0"` si no aplica |
+| `rate` | Pesos que recibes por 1 USDT, neto de comisión (informativo) |
+| `quoteExpiresAt` | Vencimiento de la cotización |
+| `settleDeadlineAt` | Solo `CREDIT`: plazo para enviar los USDT. `null` en otro caso |
+| `acceptedAt` | Cuándo aceptaste. `null` si no se aceptó |
+| `copCreditedAmountCents` | Pesos acreditados a tu saldo hasta ahora, en centavos. `"0"` mientras no se acredite nada; igual a `copAmountCents` cuando la orden está `COMPLETADA` |
+| `copCreditedAt` | Fecha de la **última** acreditación de pesos a tu saldo (puede haber varias). `null` hasta la primera. La orden está totalmente acreditada solo en `COMPLETADA` |
+| `createdAt` / `updatedAt` | Fechas ISO 8601, UTC. `updatedAt` cambia en cada transición |
+
+Los montos en pesos están en **centavos** en los campos `*Cents` y como decimal en `copAmount`. `copAmountCents` puede cambiar entre la cotización y la acreditación si hay penalidad por envío tardío con `CREDIT`, o (junto con `feeAmountCents` y `rate`) cuando Mouv continúa una orden `EN_REVISION` con el monto realmente ejecutado. Los valores de una orden `COMPLETADA` son definitivos. Una acreditación parcial actualiza `copCreditedAmountCents` y `copCreditedAt` sin cambiar `status`.
+
+## Errores
+
+| HTTP | `error` | Cuándo y qué hacer |
+|---|---|---|
+| 401 | `INVALID_API_KEY` | Llave inválida o revocada |
+| 403 | `INSUFFICIENT_SCOPE` | La llave no es scope `SWAP` |
+| 403 | `API_ACCESS_NOT_ENABLED` | Tu empresa no tiene el servicio por API |
+| 403 | `IP_NOT_ALLOWED` | La petición viene de una IP no permitida para la llave |
+| 404 | `ORDER_NOT_FOUND` | La orden no existe, es de otra empresa o no es una venta |
+
+<RequestExample>
+
+```bash curl
+curl "https://consola.mouvlatam.com/api/ramp/orders/e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38" \
+  -H "Authorization: Bearer mvk_..."
+```
+
+</RequestExample>

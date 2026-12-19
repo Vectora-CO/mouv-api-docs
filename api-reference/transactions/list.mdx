@@ -14,7 +14,7 @@ Listado UNIFICADO de movimientos: tanto retiros (`TRANSFER_OUT`) como entradas (
 |---|---|---|---|
 | `page` | number | 0 | Zero-indexed |
 | `limit` | number | 20 | Max 100 |
-| `type` | string | (all) | `TRANSFER_OUT` / `TRANSFER_IN` / `FEE_CHARGE` / `BALANCE_ADD` |
+| `type` | string | (all) | `TRANSFER_OUT` / `TRANSFER_IN` / `FEE_CHARGE` / `BALANCE_ADD` / `SWAP_SELL` |
 | `rail` | string | (all) | `BREB` o `ACH` |
 | `from` | string | (none) | ISO 8601 date (ej. `2026-05-01`) |
 | `to` | string | (none) | ISO 8601 date (ej. `2026-05-31`) |
@@ -24,7 +24,7 @@ Listado UNIFICADO de movimientos: tanto retiros (`TRANSFER_OUT`) como entradas (
 <ResponseField name="items" type="array">
   <Expandable title="Schema de movement">
     <ResponseField name="id" type="string">UUID</ResponseField>
-    <ResponseField name="type" type="string">`TRANSFER_OUT`, `TRANSFER_IN`, `FEE_CHARGE`, `BALANCE_ADD`</ResponseField>
+    <ResponseField name="type" type="string">`TRANSFER_OUT`, `TRANSFER_IN`, `FEE_CHARGE`, `BALANCE_ADD`, `SWAP_SELL`. `SWAP_SELL` es el movimiento **"Depósito swap"** del [Swap USDT→COP](/guides/swap-usdt-cop): una fila por cada acreditación de pesos, con `channel: "Swap"`, `description` y `targetName` "Depósito swap", `amount` igual a `netAmount` (neto que recibes) y `totalFee: "0"`. No aparece en `GET /deposits`</ResponseField>
     <ResponseField name="rail" type="string">`BREB`, `ACH`, o `PSE` (inflow)</ResponseField>
     <ResponseField name="status" type="string">`PENDING` / `COMPLETED` / `FAILED`</ResponseField>
     <ResponseField name="amount" type="string">BigInt-safe (centavos)</ResponseField>

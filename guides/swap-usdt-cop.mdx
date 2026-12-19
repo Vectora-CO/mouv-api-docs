@@ -1,0 +1,278 @@
+---
+title: Swap USDT→COP
+description: Vende USDT y recibe pesos en tu saldo Mouv, paso a paso, por API
+---
+
+Con el **Swap USDT→COP** vendes USDT y recibes pesos colombianos directamente en tu saldo Mouv. Cotizas un precio firme, lo aceptas y los pesos se acreditan solos a tu cuenta cuando llegan: no tienes que hacer nada más.
+
+<Note>
+El servicio se habilita **por empresa**. Si tu empresa no lo tiene activo, los endpoints responden `403 API_ACCESS_NOT_ENABLED` aunque tu llave `SWAP` se haya emitido para la Conversión COP→USDT. Solicita la habilitación al equipo comercial de Mouv en [hola@vectora.com.co](mailto:hola@vectora.com.co).
+</Note>
+
+## Qué incluye
+
+| Aspecto | Detalle |
+|---|---|
+| Operación | **Venta** de USDT a cambio de COP. Por API solo existe esta dirección |
+| Destino de los pesos | Tu saldo en pesos en Mouv. Aparece como el movimiento **"Depósito swap"** |
+| Horario | Días hábiles, de **8:00 a 13:00 hora de Colombia**. Consulta `isOpenNow` en [`GET /ramp/summary`](/api-reference/swap-usdt-cop/summary) en lugar de calcularlo tú |
+| Monto | Un mínimo y un máximo por operación definidos para tu empresa (`minUsdt` y `maxUsdt` en el resumen). USDT con hasta 2 decimales |
+| Depósito de USDT | Mouv te asigna una **dirección de depósito por red**. Consúltalas en `depositAddresses` |
+| Comisión | Un porcentaje pactado con tu empresa (`feePercentSell`). El precio que ves en la cotización ya la incluye |
+| Cotización | Firme y de vida corta (`quoteExpiresAt`). Se acepta una sola vez |
+| Avisos | [Webhooks](/webhooks) o consulta periódica con `updatedSince` |
+
+<Warning>
+No hay ambiente de pruebas (sandbox). El onboarding se hace con una **venta real de monto mínimo**, acompañada por el equipo de Mouv. **Aceptar una cotización cierra el precio de forma irreversible**: no se puede cancelar ni deshacer.
+</Warning>
+
+## Antes de empezar
+
+1. **Habilitación**: pide a Mouv que active el Swap USDT→COP por API para tu empresa. Mouv define si tu empresa opera solo con USDT depositados o también con línea de crédito.
+2. **API key con scope `SWAP`**: un usuario `ADMIN` la crea en el dashboard (**API keys** → scope `SWAP`). Ver [Scopes y permisos](/scopes-and-permissions). La restricción por IP (`allowedIps`) es **opcional**, pero recomendada.
+3. **Dirección de depósito**: Mouv asigna a tu empresa una dirección por red. Solo te sirve para **depositar** USDT; no la uses para recibir fondos de otros fines.
+4. **Webhooks (opcional)**: si prefieres que Mouv te avise, registra tu URL en el dashboard. Ver [Webhooks](/webhooks).
+
+## Cómo se fondea una venta
+
+Antes de cotizar, Mouv necesita saber con qué USDT respaldas la venta. Hay dos modos, que eliges con `fundingMode` al cotizar:
+
+| `fundingMode` | Cómo funciona | Disponibilidad |
+|---|---|---|
+| `PREFUNDED` (por defecto) | Vendes USDT que **ya depositaste y fueron aprobados**. Al aceptar, esos USDT quedan reservados para la orden | Siempre que tu empresa tenga el servicio |
+| `CREDIT` | Fijas el precio **antes** de enviar los USDT. Tienes un plazo para enviarlos desde que se cierra el precio (`creditLine.settleMinutes` en el resumen, por ejemplo 45 minutos; lo define Mouv por empresa y cada orden trae su `settleDeadlineAt`); si el envío llega tarde, se cobra una **penalidad** que reduce los pesos que recibes | Solo si Mouv habilitó la línea de crédito por API para tu empresa. Si no, `403 CREDIT_NOT_AVAILABLE`, tanto al cotizar como al aceptar (si Mouv deshabilita el crédito entre ambos pasos, la aceptación se rechaza) |
+
+<Info>
+Los datos de tu línea de crédito (cupo, plazo en minutos y penalidad) vienen en `creditLine` del [resumen](/api-reference/swap-usdt-cop/summary). Si ese campo es `null`, no puedes cotizar con `CREDIT`: o el crédito no está habilitado por API (`403 CREDIT_NOT_AVAILABLE`) o no tienes una línea asignada (`409 CREDIT_LINE_UNAVAILABLE`).
+</Info>
+
+### Línea de crédito: qué pasa si no envías a tiempo
+
+- Al aceptar, la orden pasa por `PROCESANDO` mientras se cierra el precio y luego queda en `ESPERANDO_SU_ENVIO`; `settleDeadlineAt` marca el plazo para enviar los USDT.
+- Cuando tu depósito se detecta en la red y es aprobado, la orden avanza a `PENDIENTE_DE_ACREDITACION`. Si el envío fue posterior al plazo, `penaltyAmountCents` trae la penalidad y `copAmountCents` ya la tiene descontada.
+- Los USDT que depositas se aplican **primero** a lo que debes por cierres a crédito, en orden de antigüedad.
+- Si el plazo vence, la orden **sigue en `ESPERANDO_SU_ENVIO`** (un envío tardío se liquida con penalidad) hasta que Mouv la marque como `INCUMPLIDA`. Al marcarla, tu línea de crédito queda **suspendida** y cotizar con `CREDIT` responde `409 CREDIT_LINE_BLOCKED`.
+- `INCUMPLIDA` es un estado final. Cuando Mouv regulariza la operación solo se desbloquea tu línea de crédito: el estado de la orden no cambia y no se envía ningún evento.
+
+## Depositar USDT
+
+1. Consulta tu dirección de depósito para la red que vas a usar en [`GET /ramp/summary`](/api-reference/swap-usdt-cop/summary) (campo `depositAddresses`).
+2. Envía los USDT **solo por la red de esa dirección**. Un envío por otra red o a una dirección equivocada puede perderse.
+3. Sigue el depósito en el campo `deposits` del resumen:
+
+| Estado del depósito | Significado |
+|---|---|
+| `CONFIRMANDO` | Mouv detectó la transferencia y espera las confirmaciones de la red |
+| `EN_REVISION` | La red la confirmó y está en **revisión de cumplimiento**. No tiene un plazo garantizado |
+| `DISPONIBLE` | Aprobado. Los USDT que no estén reservados (`availableUsdt`) se pueden vender |
+| `NO_ACEPTADO` | El depósito no fue aceptado. No cuenta para vender. Contacta a soporte con el `id` |
+
+Solo los depósitos `DISPONIBLE` cuentan para la venta. `availableUsdt` en el nivel superior del resumen es el total que puedes vender ahora mismo con `PREFUNDED`.
+
+## Flujo completo
+
+Todos los ejemplos usan la base `https://consola.mouvlatam.com/api` y el header `Authorization: Bearer mvk_...` con tu llave `SWAP`.
+
+### 1. Consultar si puedes operar, tus límites y tu saldo de USDT
+
+```bash
+curl "https://consola.mouvlatam.com/api/ramp/summary" \
+  -H "Authorization: Bearer mvk_..."
+```
+
+Revisa `sellEnabled`, `isOpenNow`, `minUsdt`, `maxUsdt`, `feePercentSell`, `depositAddresses` y `availableUsdt`. Ver [`GET /ramp/summary`](/api-reference/swap-usdt-cop/summary).
+
+### 2. Depositar los USDT
+
+Envía los USDT a tu dirección de depósito y espera a que el depósito esté `DISPONIBLE` (ver [Depositar USDT](#depositar-usdt)). Si vas a operar con línea de crédito puedes saltar este paso y enviar después de aceptar.
+
+### 3. Cotizar
+
+```bash
+curl -X POST "https://consola.mouvlatam.com/api/ramp/quotes" \
+  -H "Authorization: Bearer mvk_..." \
+  -H "Idempotency-Key: q-2026-12-18-000123" \
+  -H "Content-Type: application/json" \
+  -d '{ "usdt": "1000.00", "fundingMode": "PREFUNDED" }'
+```
+
+```json
+{
+  "order": {
+    "id": "e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38",
+    "status": "COTIZADA",
+    "fundingMode": "PREFUNDED",
+    "usdtAmount": "1000.00",
+    "usdtAmountMicro": "1000000000",
+    "copAmount": "3982257.37",
+    "copAmountCents": "398225737",
+    "feeAmountCents": "3009263",
+    "penaltyAmountCents": "0",
+    "rate": "3982.2574",
+    "quoteExpiresAt": "2026-12-18T15:00:25.000Z",
+    "settleDeadlineAt": null,
+    "acceptedAt": null,
+    "copCreditedAmountCents": "0",
+    "copCreditedAt": null,
+    "createdAt": "2026-12-18T15:00:00.000Z",
+    "updatedAt": "2026-12-18T15:00:00.000Z"
+  },
+  "replay": false
+}
+```
+
+`copAmount` es lo que recibirás en pesos, ya con la comisión descontada. **Acepta antes de `quoteExpiresAt`**: si venció, cotiza de nuevo. La `Idempotency-Key` es obligatoria. Hay un límite de **30 cotizaciones por minuto por empresa**. Ver [`POST /ramp/quotes`](/api-reference/swap-usdt-cop/create-quote).
+
+### 4. Aceptar
+
+```bash
+curl -X POST "https://consola.mouvlatam.com/api/ramp/orders/e3a1b7c9-5d24-4f8a-b0c6-9a7e2d1f4b38/accept" \
+  --max-time 30 \
+  -H "Authorization: Bearer mvk_..."
+```
+
+No lleva body ni código 2FA: el `id` de la orden es la clave natural, así que repetir la llamada es seguro. Responde `201` la primera vez y `200` con `"replay": true` si la orden ya estaba aceptada.
+
+<Warning>
+Aceptar **cierra el precio y es irreversible**. Esta llamada puede tardar varios segundos: configura un timeout de cliente de **al menos 30 segundos**. Si hay timeout, **repite la misma llamada** (mismo `id`): nunca crea una segunda operación. Consulta el estado con [`GET /ramp/orders/{id}`](/api-reference/swap-usdt-cop/get) si dudas.
+</Warning>
+
+Si la cotización ya venció, responde `409 QUOTE_EXPIRED` siempre, sin importar cuántas veces repitas. Ver [`POST /ramp/orders/{id}/accept`](/api-reference/swap-usdt-cop/accept).
+
+### 5. Seguir la operación
+
+Tienes dos formas, que puedes combinar:
+
+**Webhooks (recomendado).** Mouv te envía un `swap_usdt_cop.order.updated` cada vez que cambia el estado de la orden. Ver [Webhooks](/webhooks).
+
+**Consulta periódica.** Pregunta por las órdenes que cambiaron desde la última vez con `updatedSince`:
+
+```bash
+curl "https://consola.mouvlatam.com/api/ramp/orders?updatedSince=2026-12-18T15:00:00Z&limit=100" \
+  -H "Authorization: Bearer mvk_..."
+```
+
+Devuelve las órdenes aceptadas con `updatedAt` mayor o igual a esa fecha, de la más antigua a la más reciente. Guarda el `updatedAt` más alto que recibiste y úsalo como base de la siguiente consulta, **restándole un margen de solapamiento** (por ejemplo 5 minutos).
+
+<Warning>
+`updatedAt` lo fija Mouv cuando ejecuta la actualización, no cuando la transacción se confirma. Por eso un cambio puede hacerse visible **después** de que ya consultaste una fecha posterior, con un `updatedAt` anterior a tu último valor visto. Si usas el `updatedAt` más alto sin margen, ese cambio no volvería a aparecer. Consulta con `updatedSince = último updatedAt visto − 5 minutos` y **deduplica** por `id` + `updatedAt`/`status`: volverás a recibir órdenes ya procesadas y debes ignorarlas.
+</Warning>
+
+Por esta razón, los **webhooks son la vía principal** para seguir las órdenes; usa la consulta periódica como reconciliación. Mientras la orden está en `PROCESANDO` consulta cada 5 a 10 segundos; después, cada minuto es suficiente. Ver [`GET /ramp/orders`](/api-reference/swap-usdt-cop/list).
+
+```bash
+# Ejemplo: esperar a que una orden llegue a un estado final
+until [ "$(curl -s "https://consola.mouvlatam.com/api/ramp/orders/$ORDER_ID" \
+  -H "Authorization: Bearer $MOUV_KEY" | jq -r .status)" = "COMPLETADA" ]; do
+  sleep 30
+done
+```
+
+<Note>
+Ese ejemplo solo sirve para una prueba manual. En producción maneja **todos** los estados finales (`COMPLETADA`, `NO_EJECUTADA`, `INCUMPLIDA`), no solo `COMPLETADA`.
+</Note>
+
+### 6. Ver los pesos en tu saldo
+
+Cuando los pesos llegan, Mouv los **acredita automáticamente** a tu saldo en pesos. No tienes que reclamar nada. Los pesos pueden llegar en **más de una acreditación**:
+
+- `copCreditedAmountCents` es el total acreditado hasta ahora (`"0"` mientras no llegue nada) y `copCreditedAt` es la fecha de la **última** acreditación.
+- La orden está totalmente acreditada solo cuando pasa a `COMPLETADA` (`copCreditedAmountCents` igual a `copAmountCents`). No uses `copCreditedAt != null` como señal de pago completo.
+- Una acreditación parcial emite un `order.updated` **sin cambio de estado** (`previousStatus` igual a `status`).
+
+El movimiento aparece como **"Depósito swap"** en [`GET /wallets/transactions`](/api-reference/transactions/list), con `type: "SWAP_SELL"`, `channel: "Swap"`, `amount` igual a `netAmount` (los pesos que recibes) y `totalFee: "0"`. Hay **una fila por cada acreditación**, así que una orden puede generar varias. Este movimiento **no aparece** en `GET /deposits`. Consulta tu saldo actual en [`GET /wallets/balance`](/api-reference/balance/get-balance).
+
+<Note>
+Estos dos endpoints (`/wallets/*`) **no aceptan la llave `SWAP`**: responden `403 SCOPE_ROUTE_FORBIDDEN`. Usa una llave `READ` o `WRITE` para consultarlos. Ver [Scopes y permisos](/scopes-and-permissions).
+</Note>
+
+## Estados de una orden
+
+El campo `status` de la orden es el estado público:
+
+| Estado | Significado | ¿Final? |
+|---|---|---|
+| `COTIZADA` | Cotización vigente, todavía no aceptada. Solo la ves en la respuesta de cotizar o consultando la orden por `id` | No |
+| `PROCESANDO` | Aceptada. Mouv está cerrando el precio. Normalmente dura segundos | No |
+| `ESPERANDO_SU_ENVIO` | Solo con `CREDIT`: el precio ya está cerrado y falta que envíes los USDT antes de `settleDeadlineAt` | No |
+| `PENDIENTE_DE_ACREDITACION` | Precio cerrado y USDT recibidos. Los pesos están en camino a tu saldo. Puede tardar; no repitas la operación | No |
+| `EN_PROCESO` | Reservado: en una venta por API no se produce hoy. Si lo recibes, no requiere acción | No |
+| `COMPLETADA` | Los pesos ya están en tu saldo (`copCreditedAmountCents` igual a `copAmountCents`) | Sí |
+| `VENCIDA` | La cotización venció sin aceptarse. No hay movimiento de fondos | Sí |
+| `NO_EJECUTADA` | No se pudo ejecutar. Los USDT reservados vuelven a quedar disponibles | Sí |
+| `INCUMPLIDA` | Solo con `CREDIT`: Mouv la marcó así tras vencer el plazo sin recibir los USDT. Tu línea queda suspendida hasta que Mouv regularice la operación; el estado de la orden no cambia al regularizar | Sí |
+| `EN_REVISION` | Mouv está revisando la operación. Puede pasar a cualquier otro estado. No la repitas: contacta a soporte con el `id` | No |
+
+Una orden puede llegar a `NO_EJECUTADA` o `EN_REVISION` ya en la respuesta de aceptar (`201`): revisa siempre `status`, un `201` no garantiza que el precio se haya cerrado. Si una orden en `EN_REVISION` continúa, Mouv puede ajustar `copAmountCents`, `feeAmountCents` y `rate` con el monto realmente ejecutado.
+
+## Idempotencia y reintentos seguros
+
+| Llamada | Cómo reintentar |
+|---|---|
+| `POST /ramp/quotes` | Envía la **misma** `Idempotency-Key` con el mismo body: responde `200` con `"replay": true` y la **misma** orden. Con la misma key y otro `usdt` o `fundingMode` responde `422 IDEMPOTENCY_KEY_REUSED`. Usa una key nueva para cada intención de venta |
+| `POST /ramp/orders/{id}/accept` | Repite la misma llamada: `200` con `"replay": true` si ya estaba aceptada. Nunca cierra dos veces |
+| `GET` | Siempre seguro |
+
+La búsqueda por `Idempotency-Key` ocurre **antes** de las validaciones de negocio (horario, límites, saldo de USDT, tope de cotizaciones vigentes): un reintento fuera de horario, o con el tope alcanzado, recibe la orden original en lugar de un error. Aun así siguen aplicando el límite de peticiones, la validación del body y los permisos de la llave y la empresa: un reintento puede recibir `429 RATE_LIMITED` o `403 CREDIT_NOT_AVAILABLE` (si Mouv deshabilitó el crédito) en lugar del replay. Si la orden original ya está vencida, la respuesta del replay trae `status: "VENCIDA"`.
+
+## Errores comunes
+
+| HTTP | `error` | Qué hacer |
+|---|---|---|
+| 400 | `IDEMPOTENCY_KEY_REQUIRED` | Envía `Idempotency-Key` al cotizar (8 a 64 caracteres: letras, números, `-` y `_`) |
+| 403 | `API_ACCESS_NOT_ENABLED` | Tu empresa no tiene el servicio por API. Solicita la habilitación |
+| 403 | `INSUFFICIENT_SCOPE` | La llave no es scope `SWAP` |
+| 403 | `CREDIT_NOT_AVAILABLE` | Tu empresa no tiene habilitada la línea de crédito por API (al cotizar o al aceptar). Usa `PREFUNDED` |
+| 403 | `COMPANY_NOT_ENABLED` | Tu empresa no está habilitada para operar (también puede ocurrir al aceptar). Contacta a soporte |
+| 409 | `LIMITS_NOT_CONFIGURED` | Tus límites aún no están configurados (`maxUsdt` en `"0"` en el resumen). Contacta a soporte |
+| 403 | `IP_NOT_ALLOWED` | La llave tiene IPs permitidas y la petición viene de otra |
+| 404 | `ORDER_NOT_FOUND` | La orden no existe o no es de tu empresa |
+| 409 | `OUTSIDE_WINDOW` | Fuera del horario (8:00 a 13:00 hora de Colombia, días hábiles). Revisa `isOpenNow` |
+| 409 | `INSUFFICIENT_USDT` | El monto supera tus USDT aprobados y disponibles. Deposita más o baja el monto |
+| 409 | `CREDIT_LINE_UNAVAILABLE` | Sin línea de crédito o monto mayor al cupo disponible |
+| 409 | `CREDIT_LINE_BLOCKED` | Línea suspendida por una operación `INCUMPLIDA` |
+| 409 | `CAPACITY_UNAVAILABLE` | Sin cupo para esta operación en este momento. Reintenta más tarde o con un monto menor |
+| 409 | `QUOTE_EXPIRED` | La cotización venció. Cotiza de nuevo con una `Idempotency-Key` nueva |
+| 422 | `AMOUNT_BELOW_MINIMUM` / `AMOUNT_ABOVE_MAXIMUM` | Monto fuera de los límites de tu empresa |
+| 422 | `SIDE_NOT_SUPPORTED` | Por API solo existe la venta: omite `side` o envía `"SELL"` |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | Esa `Idempotency-Key` ya se usó con otro monto o modo |
+| 422 | `VALIDATION_ERROR` | Body o parámetros inválidos (por ejemplo `usdt` con más de 2 decimales) |
+| 429 | `RATE_LIMITED` | Más de 30 cotizaciones o 20 aceptaciones por minuto. Espera según `Retry-After` |
+| 429 | `TOO_MANY_QUOTES` | Tienes demasiadas cotizaciones vigentes (máximo 10). Acepta una o espera a que venzan |
+| 503 | `QUOTE_UNAVAILABLE`, `RAMP_DISABLED` | No fue posible cotizar o el servicio no está disponible. Reintenta con backoff |
+
+La lista completa está en [Códigos de error](/errors) (sección Swap USDT→COP).
+
+## Buenas prácticas
+
+<CardGroup cols={2}>
+  <Card title="Llave SWAP dedicada">
+    Crea una API key exclusiva. El scope `SWAP` solo funciona en `/swaps/*` y `/ramp/*` y no hereda permisos de `WRITE`, así que una filtración queda acotada.
+  </Card>
+  <Card title="Restringe por IP (allowedIps)">
+    Es opcional, pero recomendado: define las IPs de salida de tus servidores. Una llave usada desde otra IP recibe `403 IP_NOT_ALLOWED`.
+  </Card>
+  <Card title="Una key por cotización">
+    Genera una `Idempotency-Key` nueva por cada intención de venta y reutilízala solo para reintentar esa misma cotización.
+  </Card>
+  <Card title="Timeout de 30 s o más al aceptar">
+    Con un timeout corto podrías reintentar innecesariamente. Reintentar es seguro, pero consulta el estado antes de asumir que falló.
+  </Card>
+  <Card title="Acepta de inmediato">
+    La cotización dura poco. Cotiza solo cuando vayas a aceptar y compara siempre con `quoteExpiresAt`.
+  </Card>
+  <Card title="Webhooks más reconciliación">
+    Los webhooks se entregan al menos una vez y sin orden garantizado. Reconcilia periódicamente con `GET /ramp/orders?updatedSince`, con margen de solapamiento (p. ej. 5 minutos) y deduplicando.
+  </Card>
+</CardGroup>
+
+## Referencia de endpoints
+
+<CardGroup cols={2}>
+  <Card title="GET /ramp/summary" href="/api-reference/swap-usdt-cop/summary" />
+  <Card title="POST /ramp/quotes" href="/api-reference/swap-usdt-cop/create-quote" />
+  <Card title="POST /ramp/orders/{id}/accept" href="/api-reference/swap-usdt-cop/accept" />
+  <Card title="GET /ramp/orders" href="/api-reference/swap-usdt-cop/list" />
+  <Card title="GET /ramp/orders/{id}" href="/api-reference/swap-usdt-cop/get" />
+  <Card title="Webhooks" href="/webhooks" />
+</CardGroup>

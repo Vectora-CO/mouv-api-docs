@@ -103,6 +103,17 @@
         ]
       },
       {
+        "group": "Swap USDT→COP",
+        "pages": [
+          "guides/swap-usdt-cop",
+          "api-reference/swap-usdt-cop/summary",
+          "api-reference/swap-usdt-cop/create-quote",
+          "api-reference/swap-usdt-cop/accept",
+          "api-reference/swap-usdt-cop/list",
+          "api-reference/swap-usdt-cop/get"
+        ]
+      },
+      {
         "group": "Transacciones",
         "pages": [
           "api-reference/transactions/list",
@@ -113,6 +124,7 @@
       {
         "group": "Referencia",
         "pages": [
+          "webhooks",
           "errors",
           "rate-limits",
           "dictionaries",
